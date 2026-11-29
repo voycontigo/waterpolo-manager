@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>H2O POLO MANAGER</title><link rel="stylesheet" href="game.css"></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="views"><button class="btn on" data-v="free">Libre</button><button class="btn" data-v="top">Cenital</button><button class="btn" data-v="side">Lateral</button><button class="btn" data-v="ball">Balón</button><button class="btn" data-v="player">Jugador</button></div>
+  <div id="score"><span id="sA"></span><b id="sS">0 – 0</b><span id="sB"></span><span id="sC"></span></div>
+  <div id="phase"><span id="sE"></span></div>
+  <div id="ctrl"><div class="row"><button class="btn spd" data-s="0.5">0,5x</button><button class="btn spd on" data-s="1">1x</button><button class="btn spd" data-s="2">2x</button><button class="btn spd" data-s="4">4x</button></div>
+    <div class="row"><button class="btn" id="bPause">⏸</button><button class="btn" id="bMenu">☰</button></div></div>
+  <div id="goal"></div>
+  <div id="bottom"><div id="ticker"></div><div style="display:flex;gap:6px"><button class="btn" id="tT">Tiempo muerto (2)</button><button class="btn big" id="bTac">Tácticas</button></div></div>
+</div>
+<div class="ov" id="screen" style="display:flex"><div id="scr"></div></div>
+<div class="ov" id="tactics"><div class="tp"><div class="tp-head" id="tpHead"></div><div class="tp-chip" id="tpChip"></div><div id="tBody"></div><div class="tp-foot"><div class="left" id="tpLeft"></div><button class="btn big" id="tClose">Continuar partido</button></div></div></div>
+<div class="ov" id="summary"><div class="card" id="sumBody"></div></div>
+<div class="ov" id="pause"><div class="card" style="text-align:center"><h2>Pausa</h2><button class="btn big" id="pResume">Continuar</button><p><button class="btn" id="pQuit">Abandonar partido</button></p></div></div>
+<script src="logo.js"></script><script src="three.min.js"></script><script src="sim.js"></script><script src="sfx.js"></script><script src="gfx.js"></script><script src="game.js"></script><script src="meta.js"></script><script src="ui.js"></script>
+</body></html>
