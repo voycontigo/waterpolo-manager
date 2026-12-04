@@ -71,7 +71,7 @@ function applyQuality() {
 }
 // balón
 var ballTex = GFX.cvTex(256, 128, function (x, w, h) { x.fillStyle = '#f4d21a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#a07a00'; x.lineWidth = 5; for (var i = 0; i < 8; i++) { x.beginPath(); x.moveTo(i * 32, 0); x.bezierCurveTo(i * 32 + 14, h * 0.33, i * 32 - 14, h * 0.66, i * 32, h); x.stroke(); } x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke(); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, 0, w, 20); });
-var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.38, metalness: 0.0 }));
+var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), new THREE.MeshStandardMaterial({ map: PLAYER2.ballTexture(), roughness: 0.38, metalness: 0.0 }));
 scene.add(ballMesh);
 var ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.15, 10), new THREE.MeshBasicMaterial({ color: 0x063a66, transparent: true, opacity: 0.5 }));
 ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
@@ -109,7 +109,7 @@ function setBenchLabels(m) {
 }
 
 // ---------- jugadores ----------
-var views = {};   // id -> {g, armL, armR, ph}
+var views = {}, WATER_SINK = -0.2;   // el jugador flota hundido hasta el pecho   // id -> {g, armL, armR, ph}
 function drawNum(cv, n, bg, exc) {
   var x = cv.getContext('2d'); x.clearRect(0, 0, 64, 64);
   x.fillStyle = 'rgba(0,0,0,0.55)'; x.beginPath(); x.arc(32, 28, 24, 0, 6.3); x.fill(); x.lineWidth = 4; x.strokeStyle = bg; x.stroke();
@@ -120,11 +120,12 @@ var wakeGeo = new THREE.RingGeometry(0.35, 0.62, 18), wakeMat = new THREE.MeshBa
 function buildPlayer(p, team) {
   var skins = [0xf0c3a0, 0xd9a074, 0xa8744c, 0x7a4b2e], skin = skins[p.id % 4], cap = p.role === 'POR' ? 0xe02020 : team.color;
   var capAlt = p.role === 'POR' ? 0x8a1010 : (team.idx === 0 ? 0xdc2626 : 0x1d4ed8); if (WP.cdist(cap, capAlt) < 160) capAlt = 0xffffff;
-  var r = GFX.makePlayer({ skin: skin, suit: team.idx === 0 ? 0x16306e : 0xf0f0f5, cap: cap, capAlt: capAlt, gk: p.role === 'POR' });
+  var r = PLAYER2.makePlayer({ skin: skin, suit: team.idx === 0 ? 0x1b2f7a : 0xf0f0f5, suitAlt: team.idx === 0 ? 0xffffff : 0x1d4ed8, cap: cap, capAlt: capAlt, gk: p.role === 'POR', num: p.num });
+  r.body.position.y = WATER_SINK;
   var g = r.g;
   var ncv = document.createElement('canvas'); ncv.width = ncv.height = 64; drawNum(ncv, p.num, hex(team.color), 0); var ntex = srgbTex(new THREE.CanvasTexture(ncv));
   var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ntex, depthTest: false, transparent: true }));
-  sp.scale.set(0.36, 0.36, 1); sp.position.y = 1.18; sp.renderOrder = 5; g.add(sp);
+  sp.scale.set(0.36, 0.36, 1); sp.position.y = 1.05; sp.renderOrder = 5; g.add(sp);
   var wake = new THREE.Mesh(wakeGeo, wakeMat); wake.rotation.x = -Math.PI / 2; wake.visible = false; scene.add(wake);
   scene.add(g);
   return { numCv: ncv, numTex: ntex, numBg: hex(team.color), excShown: 0, g: g, body: r.body, head: r.head, armL: r.armL, armR: r.armR, elbL: r.elbL, elbR: r.elbR, handL: r.handL, handR: r.handR, legL: r.legL, legR: r.legR, rim: r.rim, stroke: Math.random() * 6, lastSeg: 0, foamT: 0, ph: Math.random() * 6, wake: wake };
@@ -642,16 +643,16 @@ function frame(now) {
         var ex3 = p.exc || 0; if (v.excShown !== ex3) { drawNum(v.numCv, p.num, v.numBg, ex3); v.numTex.needsUpdate = true; v.excShown = ex3; }
         if (!p.onField) {
           if (p.wall) {
-            v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.g.position.set(p.x, Math.sin(tt * 1.7 + v.ph) * 0.03, p.z); v.g.rotation.y = 0;
+            v.body.position.y = WATER_SINK; v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.g.position.set(p.x, Math.sin(tt * 1.7 + v.ph) * 0.03, p.z); v.g.rotation.y = 0;
             v.body.rotation.x = 0; v.body.rotation.z = 0; v.wake.position.set(p.x, 0.05, p.z); v.wake.scale.set(0.85, 0.85, 0.85);
             v.armL.rotation.x = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28; v.armR.rotation.x = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28; v.elbL.rotation.x = 0.45; v.elbR.rotation.x = 0.45; v.legL.rotation.x = Math.sin(tt * 6 + v.ph) * 0.7; v.legR.rotation.x = -Math.sin(tt * 6 + v.ph) * 0.7;
             return;
           }
           var bi = t.bench.indexOf(p); v.g.visible = bi >= 0; v.wake.visible = false; v.legL.visible = false; v.legR.visible = false;
-          if (bi >= 0) { var bx = (t.idx === 0 ? -9.7 : 9.7) + (bi - (t.bench.length - 1) / 2) * 0.95; v.g.position.set(bx, 0.34 + Math.sin(tt * 1.3 + v.ph) * 0.01, -(HW + 3.2)); v.g.rotation.y = 0; v.body.rotation.x = 0; v.body.rotation.y = 0; v.body.rotation.z = 0; v.armL.rotation.x = -0.25; v.armR.rotation.x = -0.25; v.elbL.rotation.x = 0.7; v.elbR.rotation.x = 0.7; }
+          if (bi >= 0) { v.body.position.y = 0; var bx = (t.idx === 0 ? -9.7 : 9.7) + (bi - (t.bench.length - 1) / 2) * 0.95; v.g.position.set(bx, 0.34 + Math.sin(tt * 1.3 + v.ph) * 0.01, -(HW + 3.2)); v.g.rotation.y = 0; v.body.rotation.x = 0; v.body.rotation.y = 0; v.body.rotation.z = 0; v.armL.rotation.x = -0.25; v.armR.rotation.x = -0.25; v.elbL.rotation.x = 0.7; v.elbR.rotation.x = 0.7; }
           return;
         }
-        v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true;
+        v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.body.position.y = WATER_SINK;
         var sp = Math.hypot(p.vx, p.vz), ph = tt * (2.6 + sp * 2.2) + v.ph, bob = Math.sin(tt * 1.7 + v.ph) * 0.03;
         var leap = (p.role === 'POR' && m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from && m.ball.fl.from.team !== p.team) ? Math.sin(Math.min(1, m.ball.fl.t / m.ball.fl.dur) * Math.PI) * 0.32 : 0;
         var cel = !S.replay && S.celeb && tt < S.celeb.until && m.pauseT > 0 && S.celeb.team === p.team && p.role !== 'POR' && !p.out && Math.hypot(p.vx, p.vz) < 0.5;
