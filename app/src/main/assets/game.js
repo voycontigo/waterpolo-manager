@@ -26,18 +26,43 @@ function mat(c, o) { var m = new THREE.MeshLambertMaterial({ color: c }); if (o)
 function box(w, h, d, x, y, z, c, parent) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); (parent || scene).add(m); return m; }
 
 var env = GFX.buildEnv(scene);
+// ---------- realismo: sombras suaves del sol/focos y mapa de entorno para reflejos (piel mojada, porterías, andén) ----------
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+(function () { var s = env.sun; s.castShadow = true; var c = s.shadow.camera; c.left = -24; c.right = 24; c.top = 18; c.bottom = -18; c.near = 5; c.far = 80; c.updateProjectionMatrix(); s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03; s.shadow.radius = 3; })();
+scene.traverse(function (o) { if (!o.isMesh || !o.material || o.material.isShaderMaterial) return; o.receiveShadow = true; var wp = new THREE.Vector3(); o.getWorldPosition(wp); if (Math.abs(wp.x) < 17 && Math.abs(wp.z) < 12 && wp.y < 3) o.castShadow = true; });
+var pmrem = new THREE.PMREMGenerator(renderer), envCache = {};
+function envTexFor(kind) {
+  if (envCache[kind]) return envCache[kind];
+  var c = document.createElement('canvas'); c.width = 512; c.height = 256; var x = c.getContext('2d'), w = 512, h = 256;
+  if (kind === 'indoor') {
+    x.fillStyle = '#2b323b'; x.fillRect(0, 0, w, h * 0.42);
+    x.fillStyle = '#fffaf0'; for (var i = 0; i < 16; i++) for (var j = 0; j < 4; j++) x.fillRect(i * 32 + 10, 12 + j * 22, 12, 5);
+    var gw = x.createLinearGradient(0, h * 0.3, 0, h * 0.47); gw.addColorStop(0, '#dcefff'); gw.addColorStop(1, '#9cc6ea'); x.fillStyle = gw; x.fillRect(0, h * 0.3, w, h * 0.17);
+    x.fillStyle = '#39414b'; for (var m = 0; m < 40; m++) x.fillRect(m * 12.8, h * 0.3, 2, h * 0.17);
+    x.fillStyle = '#1d4f86'; x.fillRect(0, h * 0.47, w, h * 0.06); x.fillStyle = '#8a929b'; x.fillRect(0, h * 0.53, w, h * 0.05);
+    var gp = x.createLinearGradient(0, h * 0.58, 0, h); gp.addColorStop(0, '#2f8fbf'); gp.addColorStop(1, '#0b3d63'); x.fillStyle = gp; x.fillRect(0, h * 0.58, w, h * 0.42);
+  } else {
+    var ngt = kind === 'night', bea = kind === 'beach', top = ngt ? '#050a1a' : bea ? '#2a93ea' : '#2f86e0', hor = ngt ? '#1a2c52' : bea ? '#cfeaf5' : '#bfe3ff';
+    var gs = x.createLinearGradient(0, 0, 0, h / 2); gs.addColorStop(0, top); gs.addColorStop(1, hor); x.fillStyle = gs; x.fillRect(0, 0, w, h / 2);
+    if (!ngt) { var sx = w * 0.62, sy = h * 0.2, gsun = x.createRadialGradient(sx, sy, 0, sx, sy, 40); gsun.addColorStop(0, 'rgba(255,255,240,1)'); gsun.addColorStop(0.15, 'rgba(255,245,210,.8)'); gsun.addColorStop(1, 'rgba(255,240,200,0)'); x.fillStyle = gsun; x.fillRect(sx - 40, sy - 40, 80, 80); }
+    else { x.fillStyle = '#fff6d8'; [[0.12, 0.3], [0.38, 0.3], [0.62, 0.3], [0.88, 0.3]].forEach(function (q) { x.beginPath(); x.arc(q[0] * w, q[1] * h, 6, 0, 7); x.fill(); }); }
+    var gg = x.createLinearGradient(0, h / 2, 0, h); gg.addColorStop(0, ngt ? '#1c2a3a' : bea ? '#d9c79c' : '#6f8f64'); gg.addColorStop(0.15, ngt ? '#0e3550' : '#2f8fbf'); gg.addColorStop(1, ngt ? '#06182a' : '#0b3d63'); x.fillStyle = gg; x.fillRect(0, h / 2, w, h / 2);
+  }
+  var t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
+  envCache[kind] = pmrem.fromEquirectangular(t).texture; t.dispose(); return envCache[kind];
+}
 // gradas sencillas
 var standBoxes = [];
 for (var sd = -1; sd <= 1; sd += 2) for (var gi = 0; gi < 5; gi++) { var sb = box(HL * 2 + 10, 0.6 + gi * 0.6, 1.1, 0, (0.6 + gi * 0.6) / 2 + 0.3, sd * (HW + 6.2 + gi * 1.1), gi % 2 ? 0x34508a : 0x2c4478); sb.userData.alt = gi % 2; standBoxes.push(sb); }
-function applyScene(kind) { var info = env.setScene(kind); if (typeof SFX !== 'undefined') SFX.setScene(kind); curSeats = kind === 'beach' ? beachSeats() : seats; standBoxes.forEach(function (b) { b.visible = kind !== 'beach'; if (b.material && b.material.color && b.material.color.setHex) b.material.color.setHex(info.stand[b.userData.alt]); }); if (renderer.setClearColor) renderer.setClearColor(scene.background); updateCrowd(0); return info; }
+function applyScene(kind) { var info = env.setScene(kind); scene.environment = envTexFor(info.kind); env.hemi.intensity *= 0.7; if (info.kind === 'indoor') { env.sun.position.set(6, 30, 10); env.sun.intensity = 1.5; scene.fog = new THREE.Fog(0x7d8fa3, 40, 150); } if (typeof SFX !== 'undefined') SFX.setScene(kind); curSeats = kind === 'beach' ? beachSeats() : seats; standBoxes.forEach(function (b) { b.visible = kind !== 'beach'; if (b.material && b.material.color && b.material.color.setHex) b.material.color.setHex(info.stand[b.userData.alt]); }); if (renderer.setClearColor) renderer.setClearColor(scene.background); updateCrowd(0); return info; }
 var curSeats = null, _bSeats = null;
 // en la playa el público está sentado en toallas en la arena
 function beachSeats() { if (!_bSeats) _bSeats = seats.map(function (s, i) { var sp = (env.beachSpots || [])[i]; return sp ? { x: sp.x, y: sp.y, z: sp.z, ph: s.ph, sz: 0.78 } : { x: 0, y: -60, z: 0, ph: 0, sz: 1 }; }); return _bSeats; }
 // público en las gradas
 var seats = [];
 [-1, 1].forEach(function (sd) { for (var gi = 0; gi < 5; gi++) { var top = 0.9 + 0.6 * gi, z = sd * (HW + 6.2 + gi * 1.1); for (var x = -19; x <= 19.01; x += 0.85) if (Math.random() < 0.88) seats.push({ x: x + (Math.random() - 0.5) * 0.25, y: top, z: z + (Math.random() - 0.5) * 0.2, ph: Math.random() * 6.28, sz: 0.9 + Math.random() * 0.25 }); } });
-var crowdB = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.55, 0.3), new THREE.MeshLambertMaterial({ color: 0xffffff }), seats.length);
-var crowdH = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 6, 5), new THREE.MeshLambertMaterial({ color: 0xffffff }), seats.length);
+var crowdB = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.19, 0.2, 4, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), seats.length);
+var crowdH = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), seats.length);
 crowdB.frustumCulled = false; crowdH.frustumCulled = false; scene.add(crowdB); scene.add(crowdH);
 var dummy = new THREE.Object3D(), crowdEx = 0, crowdFrame = 0;
 function recolorCrowd(c0, c1) {
@@ -65,13 +90,17 @@ var fxMul = 1;
 (function () { var sp = fx.splash, fo = fx.foam; fx.splash = function (x, z, n, p) { sp(x, z, Math.max(1, Math.round(n * fxMul)), p); }; fx.foam = function (x, z, sz) { if (Math.random() < fxMul) fo(x, z, sz); }; })();
 function applyQuality() {
   var q = SET.q, dpr = window.devicePixelRatio || 1;
+  var shs = q === 'alta' ? 2048 : 1024, sl = env.sun; sl.castShadow = q !== 'baja'; if (sl.shadow.mapSize.x !== shs) { sl.shadow.mapSize.set(shs, shs); if (sl.shadow.map) { sl.shadow.map.dispose(); sl.shadow.map = null; } }
   renderer.setPixelRatio(q === 'alta' ? Math.min(dpr, 2) : q === 'media' ? Math.min(dpr, 1.35) : 1); resize();
   var n = q === 'baja' ? Math.floor(seats.length * 0.45) : q === 'media' ? Math.floor(seats.length * 0.75) : seats.length; crowdB.count = n; crowdH.count = n;
   fxMul = q === 'baja' ? 0.4 : q === 'media' ? 0.7 : 1;
 }
 // balón
 var ballTex = GFX.cvTex(256, 128, function (x, w, h) { x.fillStyle = '#f4d21a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#a07a00'; x.lineWidth = 5; for (var i = 0; i < 8; i++) { x.beginPath(); x.moveTo(i * 32, 0); x.bezierCurveTo(i * 32 + 14, h * 0.33, i * 32 - 14, h * 0.66, i * 32, h); x.stroke(); } x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke(); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, 0, w, 20); });
-var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), new THREE.MeshStandardMaterial({ map: PLAYER2.ballTexture(), roughness: 0.38, metalness: 0.0 }));
+var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), new THREE.MeshPhysicalMaterial({ map: PLAYER2.ballTexture(), roughness: 0.42, metalness: 0.0, clearcoat: 0.6, clearcoatRoughness: 0.25 })); ballMesh.castShadow = true;
+// estela del balón en los tiros fuertes
+var trail = [], trailHist = []; for (var ti0 = 0; ti0 < 7; ti0++) { var tm0 = new THREE.Mesh(new THREE.SphereGeometry(0.15 - ti0 * 0.012, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0, depthWrite: false })); scene.add(tm0); trail.push(tm0); }
+var _bAx = new THREE.Vector3(), _bPrev = { x: 0, y: 0, z: 0 };
 scene.add(ballMesh);
 var ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.15, 10), new THREE.MeshBasicMaterial({ color: 0x063a66, transparent: true, opacity: 0.5 }));
 ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
@@ -116,12 +145,14 @@ function drawNum(cv, n, bg, exc) {
   x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 32, 31);
   for (var i = 0; i < exc; i++) { x.fillStyle = exc >= 3 ? '#ff3b3b' : exc === 2 ? '#ff9a2e' : '#ffd23f'; x.beginPath(); x.arc(32 + (i - (exc - 1) / 2) * 13, 58, 5, 0, 6.3); x.fill(); x.strokeStyle = '#000'; x.lineWidth = 1.5; x.stroke(); }
 }
-var wakeGeo = new THREE.RingGeometry(0.35, 0.62, 18), wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
+var wakeTex = (function () { var c = document.createElement('canvas'); c.width = c.height = 128; var x = c.getContext('2d'); var gr = x.createRadialGradient(64, 64, 18, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.45, 'rgba(255,255,255,.55)'); gr.addColorStop(0.62, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); for (var i = 0; i < 260; i++) { var a = Math.random() * 6.283, r = 30 + Math.random() * 26; x.fillStyle = 'rgba(255,255,255,' + Math.random() * 0.35 + ')'; x.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2, 2); } return new THREE.CanvasTexture(c); })();
+var wakeGeo = new THREE.PlaneGeometry(1.5, 1.5), wakeMat = new THREE.MeshBasicMaterial({ map: wakeTex, color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
 function buildPlayer(p, team) {
   var skins = [0xf0c3a0, 0xd9a074, 0xa8744c, 0x7a4b2e], skin = skins[p.id % 4], cap = p.role === 'POR' ? 0xe02020 : team.color;
   var capAlt = p.role === 'POR' ? 0x8a1010 : (team.idx === 0 ? 0xdc2626 : 0x1d4ed8); if (WP.cdist(cap, capAlt) < 160) capAlt = 0xffffff;
   var r = PLAYER2.makePlayer({ skin: skin, suit: team.idx === 0 ? 0x1b2f7a : 0xf0f0f5, suitAlt: team.idx === 0 ? 0xffffff : 0x1d4ed8, cap: cap, capAlt: capAlt, gk: p.role === 'POR', num: p.num });
   r.body.position.y = WATER_SINK;
+  r.g.traverse(function (o) { if (o.isMesh && o !== r.rim) { o.castShadow = true; o.receiveShadow = true; } });
   var g = r.g;
   var ncv = document.createElement('canvas'); ncv.width = ncv.height = 64; drawNum(ncv, p.num, hex(team.color), 0); var ntex = srgbTex(new THREE.CanvasTexture(ncv));
   var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ntex, depthTest: false, transparent: true }));
@@ -440,8 +471,13 @@ function throwPose(m, p, v) {
     v.body.rotation.x = -0.12 * k; v.g.position.y += 0.22 * k;           // se eleva con la patada de bicicleta
   } else if (c && c.shooter === p && c.ph === 'shot') {
     k = Math.min(1, c.t / 0.16); arm.rotation.x = -2.85 + k * 1.65; elb.rotation.x = 1.1 * (1 - k); v.body.rotation.x = 0.25 * k; v.g.position.y += 0.22 * (1 - k * 0.5);
-  } else if (m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from === p && m.ball.fl.t < 0.3) {
-    k = Math.min(1, m.ball.fl.t / 0.18); arm.rotation.x = -2.6 + k * 1.4; elb.rotation.x = 0.8 * (1 - k); v.body.rotation.x = 0.2 * k;
+  } else if (m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from === p && m.ball.fl.t < 0.4) {
+    k = Math.min(1, m.ball.fl.t / 0.22); var tw = right ? 1 : -1;
+    arm.rotation.x = -2.7 + k * 1.6; arm.rotation.y = 0; elb.rotation.x = 0.9 * (1 - k); other.rotation.x = -0.6; v.body.rotation.x = 0.28 * k; v.body.rotation.y = tw * (0.55 - k * 0.9); v.g.position.y += 0.3 * (1 - k * 0.6);
+  } else if (m.ball.fl && m.ball.fl.kind === 'pass' && m.ball.fl.from === p && m.ball.fl.t < 0.28) {
+    k = Math.min(1, m.ball.fl.t / 0.2); arm.rotation.x = -2.3 + k * 1.15; arm.rotation.y = 0; elb.rotation.x = 0.7 * (1 - k); v.body.rotation.y = (right ? 1 : -1) * 0.3 * (1 - k); v.g.position.y += 0.12 * (1 - k);
+  } else if (m.ball.fl && m.ball.fl.kind === 'pass' && m.ball.fl.to === p && m.ball.fl.ok !== false && m.ball.fl.dur - m.ball.fl.t < 0.45) {
+    k = 1 - (m.ball.fl.dur - m.ball.fl.t) / 0.45; arm.rotation.x = -0.6 - k * 1.7; arm.rotation.y = 0; elb.rotation.x = 0.35 - k * 0.25; v.g.position.y += 0.15 * k;   // sale del agua a recibir
   }
 }
 function startIntro(m) {
@@ -477,7 +513,7 @@ function introPose(p, v, tt) {
   var up = t > 3.55 && t < 3.95, slap = t >= 3.95 && t < 4.3;
   var a = sp.center ? -2.7 : -1.35 - pulse * 0.5, e = sp.center ? 0.15 : 0.35;
   if (up) { a = -2.9; e = 0.05; } if (slap) { a = -0.2; e = 0.1; }
-  v.armL.rotation.x = a; v.armR.rotation.x = a; v.elbL.rotation.x = e; v.elbR.rotation.x = e;
+  v.armL.rotation.x = a; v.armR.rotation.x = a; v.elbL.rotation.x = e; v.elbR.rotation.x = e; v.armL.rotation.y = 0; v.armR.rotation.y = 0; v.body.rotation.y = 0;
   v.body.rotation.x = sp.center ? 0 : 0.32 + pulse * 0.08; v.body.rotation.z = 0;
   v.g.position.y += pulse * 0.16 + (up ? 0.28 : 0);
   return true;
@@ -649,7 +685,7 @@ function frame(now) {
             return;
           }
           var bi = t.bench.indexOf(p); v.g.visible = bi >= 0; v.wake.visible = false; v.legL.visible = false; v.legR.visible = false;
-          if (bi >= 0) { v.body.position.y = 0; var bx = (t.idx === 0 ? -9.7 : 9.7) + (bi - (t.bench.length - 1) / 2) * 0.95; v.g.position.set(bx, 0.34 + Math.sin(tt * 1.3 + v.ph) * 0.01, -(HW + 3.2)); v.g.rotation.y = 0; v.body.rotation.x = 0; v.body.rotation.y = 0; v.body.rotation.z = 0; v.armL.rotation.x = -0.25; v.armR.rotation.x = -0.25; v.elbL.rotation.x = 0.7; v.elbR.rotation.x = 0.7; }
+          if (bi >= 0) { v.body.position.y = 0; var bx = (t.idx === 0 ? -9.7 : 9.7) + (bi - (t.bench.length - 1) / 2) * 0.95; v.g.position.set(bx, 0.34 + Math.sin(tt * 1.3 + v.ph) * 0.01, -(HW + 3.2)); v.g.rotation.y = 0; v.body.rotation.x = 0; v.body.rotation.y = 0; v.body.rotation.z = 0; v.armL.rotation.x = -0.25; v.armR.rotation.x = -0.25; v.elbL.rotation.x = 0.7; v.elbR.rotation.x = 0.7; v.armL.rotation.y = 0; v.armR.rotation.y = 0; v.head.rotation.x = 0; }
           return;
         }
         v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.body.position.y = WATER_SINK;
@@ -663,28 +699,34 @@ function frame(now) {
         v.body.rotation.z += ((swimming ? Math.sin(v.stroke) * 0.14 : 0) - v.body.rotation.z) * 0.2;   // balanceo de hombros
         if (swimming) v.stroke = (v.stroke + dt * (4 + sp * 1.6)) % 6.2832;
         var cL = wrapA(v.stroke), cR = wrapA(v.stroke + Math.PI);   // 0 adelante, -PI/2 arriba, +-PI atrás, PI/2 abajo
-        var sc = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28, sc2 = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28;
-        var aL = swimming ? cL : sc, aR = swimming ? cR : sc2;
-        var bL = swimming ? 0.95 * Math.max(0, -Math.sin(cL)) : 0.45, bR = swimming ? 0.95 * Math.max(0, -Math.sin(cR)) : 0.45;
+        // sin desplazarse: remada lateral a ras de agua (en ocho), con los codos flexionados
+        var scw = Math.sin(tt * 3.4 + v.ph), sc = 0.1 + Math.cos(tt * 6.8 + v.ph) * 0.1, sc2 = 0.1 - Math.cos(tt * 6.8 + v.ph) * 0.1;
+        var aL = swimming ? cL : sc, aR = swimming ? cR : sc2, yL = swimming ? 0 : -0.55 + scw * 0.35, yR = swimming ? 0 : 0.55 - scw * 0.35;
+        var bL = swimming ? 0.95 * Math.max(0, -Math.sin(cL)) : 0.55, bR = swimming ? 0.95 * Math.max(0, -Math.sin(cR)) : 0.55;
+        if (p.role === 'POR' && !swimming) { yL = -0.85 + scw * 0.3; yR = 0.85 - scw * 0.3; aL = -0.15 + sc; aR = -0.15 + sc2; }
         var att = own || (m.ball.fl && m.ball.fl.kind === 'shot' ? m.ball.fl.from : null);
         if (att && att.team !== p.team && p.role !== 'POR' && dist2(p, att) < 1.9) {
           // defensa con UN solo brazo arriba (dos sería falta grave): el espejo del brazo con el que el atacante lleva el balón
           var freeA = -0.4 + Math.sin(tt * 3 + v.ph) * 0.25;
-          if (att.hand === 'Z') { aL = -2.1; bL = 0.1; aR = freeA; bR = 0.45; }   // zurdo (balón en su mano izquierda) → defensor levanta su brazo derecho (armL)
-          else { aR = -2.1; bR = 0.1; aL = freeA; bL = 0.45; }                      // diestro (balón en su mano derecha) → defensor levanta su brazo izquierdo (armR)
+          if (att.hand === 'Z') { aL = -2.1; bL = 0.1; yL = 0; }   // zurdo (balón en su mano izquierda) → defensor levanta su brazo derecho (armL)
+          else { aR = -2.1; bR = 0.1; yR = 0; }                      // diestro (balón en su mano derecha) → defensor levanta su brazo izquierdo (armR)
         }
         if (hold) {
           var holdPose = -0.95 + Math.sin(tt * 2 + v.ph) * 0.05, free = -0.4 + Math.sin(tt * 3 + v.ph) * 0.3;
-          if (p.hand === 'Z') { aR = holdPose * (1 - mvv) + cR * mvv; aL = free * (1 - mvv) + cL * mvv; bR = 0.3 * (1 - mvv) + bR * mvv; }
-          else { aL = holdPose * (1 - mvv) + cL * mvv; aR = free * (1 - mvv) + cR * mvv; bL = 0.3 * (1 - mvv) + bL * mvv; }
+          if (p.hand === 'Z') { aR = holdPose * (1 - mvv) + cR * mvv; bR = 0.3 * (1 - mvv) + bR * mvv; yR = 0; if (mvv > 0.5) { aL = cL; yL = 0; } }
+          else { aL = holdPose * (1 - mvv) + cL * mvv; bL = 0.3 * (1 - mvv) + bL * mvv; yL = 0; if (mvv > 0.5) { aR = cR; yR = 0; } }
+          v.g.position.y += 0.12 * (1 - mvv);   // con el balón se eleva con la patada de batidora
         }
-        v.armL.rotation.x = aL; v.armR.rotation.x = aR; v.elbL.rotation.x = bL; v.elbR.rotation.x = bR;
+        // transiciones suaves entre posturas (el crol va sincronizado, sin suavizar)
+        var ka = swimming ? 1 : Math.min(1, dt * 12);
+        v.armL.rotation.x += (aL - v.armL.rotation.x) * ka; v.armR.rotation.x += (aR - v.armR.rotation.x) * ka; v.armL.rotation.y += (yL - v.armL.rotation.y) * Math.min(1, dt * 12); v.armR.rotation.y += (yR - v.armR.rotation.y) * Math.min(1, dt * 12);
+        v.elbL.rotation.x += (bL - v.elbL.rotation.x) * ka; v.elbR.rotation.x += (bR - v.elbR.rotation.x) * ka; v.body.rotation.y += (0 - v.body.rotation.y) * Math.min(1, dt * 8);
         if (p.role === 'POR' && m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from && m.ball.fl.from.team !== p.team) {
           var fl2 = m.ball.fl;
           if (fl2.from && fl2.from.team !== p.team && fl2.tz !== undefined) {   // estirada hacia el lado del tiro
             var ph2 = Math.min(1, fl2.t / Math.max(0.2, fl2.dur) * 1.25), ddx = (fl2.tx || p.x) - p.x, ddz = fl2.tz - p.z, lat = ddx * Math.cos(p.head) - ddz * Math.sin(p.head), sd2 = lat >= 0 ? 1 : -1, mag = Math.min(1, Math.abs(lat) / 0.9 + 0.25);
             v.body.rotation.z = -sd2 * 1.0 * ph2 * mag; v.g.position.x += Math.cos(p.head) * sd2 * 0.45 * ph2 * mag; v.g.position.z -= Math.sin(p.head) * sd2 * 0.45 * ph2 * mag;
-            if (sd2 > 0) { v.armR.rotation.x = -2.9; v.armL.rotation.x = -1.6; } else { v.armL.rotation.x = -2.9; v.armR.rotation.x = -1.6; } v.elbL.rotation.x = 0.1; v.elbR.rotation.x = 0.1;
+            if (sd2 > 0) { v.armR.rotation.x = -2.9; v.armL.rotation.x = -1.6; } else { v.armL.rotation.x = -2.9; v.armR.rotation.x = -1.6; } v.armL.rotation.y *= 0.5; v.armR.rotation.y *= 0.5; v.elbL.rotation.x = 0.1; v.elbR.rotation.x = 0.1;
           }
         }
         throwPose(m, p, v);
@@ -697,11 +739,24 @@ function frame(now) {
           v.foamT -= dt; if (sp > 1.4 && v.foamT < 0) { v.foamT = 0.08; fx.foam(p.x - Math.sin(p.head) * 0.5, p.z - Math.cos(p.head) * 0.5); }
         }
         if (plist.length < 28) plist.push({ x: p.x, z: p.z, s: sp });
-        var kick = Math.sin(tt * (sp > 0.6 ? 9 : 6) + v.ph) * (sp > 0.6 ? 0.45 : 0.7);
-        v.legL.rotation.x = kick; v.legR.rotation.x = -kick;
+        var kl = Math.min(1, dt * 8), lx, lz, rx2, rz2;
+        if (sp > 0.6) { var fk = Math.sin(tt * 11 + v.ph) * 0.32; lx = 0.1 + fk; rx2 = 0.1 - fk; lz = -0.06; rz2 = 0.06; }   // patada de crol
+        else { var eb = tt * 5.2 + v.ph; lx = -0.8 + Math.sin(eb) * 0.28; rx2 = -0.8 - Math.sin(eb) * 0.28; lz = -0.42 + Math.cos(eb) * 0.22; rz2 = 0.42 + Math.cos(eb) * 0.22; }   // batidora: muslos adelante y abiertos, piernas en círculos alternos
+        v.legL.rotation.x += (lx - v.legL.rotation.x) * kl; v.legR.rotation.x += (rx2 - v.legR.rotation.x) * kl; v.legL.rotation.z += (lz - v.legL.rotation.z) * kl; v.legR.rotation.z += (rz2 - v.legR.rotation.z) * kl;
+        v.head.rotation.x = -v.body.rotation.x * 0.8;
         v.wake.visible = !p.out; v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
       });
     });
+    var bfl = m.ball.fl, bkey = bfl ? bfl.kind + '|' + bfl.tx + '|' + bfl.tz : '';
+    if (bkey !== S.flKey) { if (!bfl && S.flKey && ballPos.y < 0.5 && !m.ball.owner) fx.splash(ballPos.x, ballPos.z, 7, 0.55); S.flKey = bkey; S.flS = bfl ? { x: ballPos.x, y: ballPos.y, z: ballPos.z, sx: m.ball.x, sy: m.ball.y, sz: m.ball.z } : null; }
+    if (bfl && S.flS) {
+      // vuelo: sale de la mano del lanzador; los pases hacen una parábola (más alta cuanto más largo) y llegan a la mano del receptor
+      var bu = clamp(bfl.t / Math.max(0.05, bfl.dur), 0, 1), bw = 1 - bu, s0 = S.flS;
+      var bxw = m.ball.x + (s0.x - s0.sx) * bw * bw, bzw = m.ball.z + (s0.z - s0.sz) * bw * bw, byw;
+      if (bfl.kind === 'pass') { var pdd = Math.hypot(bfl.tx - s0.sx, bfl.tz - s0.sz), pk = Math.min(1.6, 0.25 + pdd * 0.08), pey = bfl.ok === false ? 0.08 : 0.95; byw = s0.y * bw + pey * bu + 4 * pk * bu * bw; }
+      else byw = m.ball.y + (s0.y - s0.sy) * bw;
+      ballPos.x = bxw; ballPos.y = Math.max(0.06, byw); ballPos.z = bzw;
+    } else {
     var kb = m.ball.owner && !m.ball.fl ? Math.min(1, dt * 16) : 1, bob2 = m.ball.owner && (m.ball.owner.mv || 0) > 0.5 ? Math.sin(tt * 7) * 0.025 : 0;
     ballPos.x += (m.ball.x - ballPos.x) * kb; ballPos.y += (Math.max(0.05, m.ball.y) + bob2 - ballPos.y) * kb; ballPos.z += (m.ball.z - ballPos.z) * kb;
     var bo = m.ball.owner, hv = bo && !m.ball.fl && (bo.mv || 0) < 0.5 && views[bo.id] && !S.intro ? views[bo.id] : null;
@@ -709,7 +764,18 @@ function frame(now) {
     if (S.prevOwner && !bo) { S.relFrom = { x: ballPos.x, y: ballPos.y, z: ballPos.z }; S.relT = 0; }
     S.prevOwner = bo;
     if (S.relFrom) { S.relT += dt; var kr = Math.min(1, S.relT / 0.14); if (kr >= 1 || bo) S.relFrom = null; else { ballPos.x = S.relFrom.x + (ballPos.x - S.relFrom.x) * kr; ballPos.y = S.relFrom.y + (ballPos.y - S.relFrom.y) * kr; ballPos.z = S.relFrom.z + (ballPos.z - S.relFrom.z) * kr; } }
+    }
+    // balón suelto: flota medio hundido y se mece con las olas
+    if (!m.ball.owner && !bfl && !S.relFrom) { ballPos.y = 0.05 + Math.sin(tt * 2.1) * 0.018; if (plist.length < 28) plist.push({ x: ballPos.x, z: ballPos.z, s: 0.2 }); }
     ballMesh.position.set(ballPos.x, ballPos.y, ballPos.z); ballShadow.position.set(ballPos.x, 0.07, ballPos.z); var bs = Math.max(0.4, 1 - ballPos.y * 0.3); ballShadow.scale.set(bs, bs, bs);
+    // giro del balón según su desplazamiento; en la mano gira despacio
+    var bdx = ballPos.x - _bPrev.x, bdz = ballPos.z - _bPrev.z, bdy = ballPos.y - _bPrev.y, bdd = Math.hypot(bdx, bdz);
+    if (bdd > 1e-4 && bdd < 3) { _bAx.set(bdz, 0, -bdx).normalize(); ballMesh.rotateOnWorldAxis(_bAx, bdd / 0.16 * (m.ball.owner ? 0.15 : 1)); } else if (!m.ball.owner) ballMesh.rotation.y += dt * 0.3;
+    var bspd = Math.hypot(bdx, bdz, bdy) / Math.max(dt, 1e-3); _bPrev.x = ballPos.x; _bPrev.y = ballPos.y; _bPrev.z = ballPos.z;
+    trailHist.unshift([ballPos.x, ballPos.y, ballPos.z]); if (trailHist.length > 14) trailHist.pop();
+    var fast = bfl && bfl.kind === "shot" && bspd > 7 && !S.paused;
+    trail.forEach(function (tm, i) { var h = trailHist[(i + 1) * 2 - 1]; if (fast && h) { tm.visible = true; tm.position.set(h[0], h[1], h[2]); tm.material.opacity = 0.28 * (1 - i / 7); } else tm.visible = false; });
+    ballShadow.material.opacity = Math.max(0.08, 0.45 - ballPos.y * 0.18);
     updateRefs(m, tt); env.setPlayers(plist);
     var sel = S.sel, sv2 = sel ? views[sel.id] : null; ring.visible = !!(sv2 && sv2.g.visible); if (sv2) ring.position.set(sv2.g.position.x, sel.onField ? 0.08 : 0.38, sv2.g.position.z);
     updateHud();

@@ -260,3 +260,5 @@ select,input[type=text]{width:100%;background:#0d2236;color:#fff;border:1px soli
 
 .tcards{grid-template-columns:repeat(3,1fr)}.tcard{font-size:.9em;padding:.38em .2em}
 .tgroup.tpp{display:flex;align-items:center;gap:.35em}.tgroup.tpp>b{flex:1;margin:0}.tgroup.tpp .tcard{min-width:3.6em}
+
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,10,25,.38) 100%)}

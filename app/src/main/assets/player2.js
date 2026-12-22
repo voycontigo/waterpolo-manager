@@ -191,11 +191,11 @@ var PLAYER2 = (function () {
   function lin(c) { var o = new T.Color(c), l = o.clone(); if (l.convertSRGBToLinear) l.convertSRGBToLinear(); return o.lerp(l, 0.55); }   // tono de piel algo más cálido sin oscurecer las pieles morenas
   function skinMat(skin) {
     var k = 's' + skin; if (matCache[k]) return matCache[k];
-    return (matCache[k] = new T.MeshStandardMaterial({ color: lin(skin), vertexColors: true, roughness: 0.42, metalness: 0.0 }));
+    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), vertexColors: true, roughness: 0.5, metalness: 0.0, clearcoat: 0.45, clearcoatRoughness: 0.35 }));   // piel mojada
   }
   function faceMat(skin) {
     var k = 'f' + skin; if (matCache[k]) return matCache[k];
-    return (matCache[k] = new T.MeshStandardMaterial({ color: lin(skin), map: getFaceTex(), vertexColors: true, roughness: 0.42 }));
+    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), map: getFaceTex(), vertexColors: true, roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.35 }));
   }
 
   // ---------- montaje ----------
