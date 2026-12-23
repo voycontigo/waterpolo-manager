@@ -187,6 +187,12 @@ function followTarget() {
   return { x: 0, z: 0 };
 }
 function updateCam(dt) {
+  if (window.__dbgCam && S.match && !S.intro) {   // cámara de depuración (solo pruebas)
+    var dc = window.__dbgCam, m0 = S.match, all = m0.t[0].field.concat(m0.t[1].field), pk = null;
+    if (dc.pick === 'holder') pk = m0.ball.owner; else all.forEach(function (q) { var s0 = Math.hypot(q.vx, q.vz); if (q.out || q.role === 'POR') return; if (!pk || (dc.pick === 'swimmer' ? s0 > Math.hypot(pk.vx, pk.vz) : s0 < Math.hypot(pk.vx, pk.vz))) pk = q; });
+    if (pk && dc.keep && dc.cur && !dc.cur.out) pk = dc.cur; dc.cur = pk;
+    if (pk && views[pk.id]) { var gv = views[pk.id].g.position, an = (pk.head || 0) + (dc.yaw || 0.6); camera.position.set(gv.x + Math.sin(an) * dc.dist, dc.h, gv.z + Math.cos(an) * dc.dist); camera.lookAt(gv.x, dc.ly || 0.1, gv.z); return; }
+  }
   if (S.intro && S.match) {   // cámara que gira despacio alrededor de la piña
     var it = S.intro, ang = it.t * 0.32 + (it.team === 0 ? 0.6 : 2.4), R = 4.6;
     camera.position.set(it.cx + Math.cos(ang) * R, 2.1, Math.sin(ang) * R); camera.lookAt(it.cx, 0.45, 0); return;
@@ -465,15 +471,17 @@ var INTRO_T = 5.4;
 // brazo de lanzamiento: en el penalti se arma por encima de la cabeza y golpea hacia delante; en los tiros, golpe final
 // piernas: batidora (muslos adelante y abiertos, la parte baja de cada pierna dibuja círculos alternos) y patada de crol al nadar
 function legTo(o, x, z, k) { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; }
-function eggbeater(v, tt, k, sp) {
-  k = k == null ? 1 : k; var eb = tt * 6.2 * (sp || 1) + v.ph, s = Math.sin(eb), c = Math.cos(eb);
-  legTo(v.legL, -1.2 + s * 0.08, -0.6 + c * 0.06, k); legTo(v.legR, -1.2 - s * 0.08, 0.6 + c * 0.06, k);
-  if (v.kneeL) { legTo(v.kneeL, 1.3 + s * 0.4, c * 0.4, k); legTo(v.kneeR, 1.3 - s * 0.4, c * 0.4, k); }
+function eggbeater(v, eb, k) {
+  // batidora: caderas flexionadas ~80º y abiertas ~45º, rodillas a ~90º; la parte baja de cada pierna gira en círculos opuestos y desfasados
+  k = k == null ? 1 : k; var s = Math.sin(eb), c = Math.cos(eb), s2 = Math.sin(eb + Math.PI), c2 = Math.cos(eb + Math.PI);
+  legTo(v.legL, -1.3 + s * 0.12, -0.72 + c * 0.1, k); legTo(v.legR, -1.3 + s2 * 0.12, 0.72 - c2 * 0.1, k);
+  if (v.kneeL) { legTo(v.kneeL, 1.45 + s * 0.38, c * 0.55, k); legTo(v.kneeR, 1.45 + s2 * 0.38, -c2 * 0.55, k); }
 }
-function flutter(v, tt, dt) {
-  var k = Math.min(1, dt * 10), f = Math.sin(tt * 11 + v.ph);
-  legTo(v.legL, 0.05 + f * 0.22, -0.05, k); legTo(v.legR, 0.05 - f * 0.22, 0.05, k);
-  if (v.kneeL) { legTo(v.kneeL, 0.15 + Math.max(0, f) * 0.5, 0, k); legTo(v.kneeR, 0.15 + Math.max(0, -f) * 0.5, 0, k); }
+function flutter(v, st, dt) {
+  // patada de crol de waterpolo: 6 batidos por ciclo de brazos, piernas algo más hundidas que en natación
+  var k = Math.min(1, dt * 14), f = Math.sin(st * 3);
+  legTo(v.legL, -0.28 + f * 0.24, -0.05, k); legTo(v.legR, -0.28 - f * 0.24, 0.05, k);
+  if (v.kneeL) { legTo(v.kneeL, 0.2 + Math.max(0, -f) * 0.55, 0, k); legTo(v.kneeR, 0.2 + Math.max(0, f) * 0.55, 0, k); }
 }
 // copia la pose del esqueleto guía a los huesos del modelo realista
 function syncViews() { for (var k in views) { var v = views[k]; if (v.sync && v.g.visible !== false) v.sync(); } }
@@ -487,11 +495,11 @@ function throwPose(m, p, v) {
     k = Math.min(1, c.t / 0.16); arm.rotation.x = -2.85 + k * 1.65; elb.rotation.x = 1.1 * (1 - k); v.body.rotation.x = 0.25 * k; v.g.position.y += 0.22 * (1 - k * 0.5);
   } else if (m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from === p && m.ball.fl.t < 0.4) {
     k = Math.min(1, m.ball.fl.t / 0.22); var tw = right ? 1 : -1;
-    arm.rotation.x = -2.7 + k * 1.6; arm.rotation.y = 0; elb.rotation.x = 0.9 * (1 - k); other.rotation.x = -0.6; v.body.rotation.x = 0.28 * k; v.body.rotation.y = tw * (0.55 - k * 0.9); v.g.position.y += 0.3 * (1 - k * 0.6);
+    arm.rotation.x = -2.7 + k * 1.6; arm.rotation.y = 0; elb.rotation.y = 0; elb.rotation.x = 0.9 * (1 - k); other.rotation.x = -0.6; v.body.rotation.x = 0.28 * k; v.body.rotation.y = tw * (0.55 - k * 0.9); v.g.position.y += 0.3 * (1 - k * 0.6);
   } else if (m.ball.fl && m.ball.fl.kind === 'pass' && m.ball.fl.from === p && m.ball.fl.t < 0.28) {
-    k = Math.min(1, m.ball.fl.t / 0.2); arm.rotation.x = -2.3 + k * 1.15; arm.rotation.y = 0; elb.rotation.x = 0.7 * (1 - k); v.body.rotation.y = (right ? 1 : -1) * 0.3 * (1 - k); v.g.position.y += 0.12 * (1 - k);
+    k = Math.min(1, m.ball.fl.t / 0.2); arm.rotation.x = -2.3 + k * 1.15; arm.rotation.y = 0; elb.rotation.y = 0; elb.rotation.x = 0.7 * (1 - k); v.body.rotation.y = (right ? 1 : -1) * 0.3 * (1 - k); v.g.position.y += 0.12 * (1 - k);
   } else if (m.ball.fl && m.ball.fl.kind === 'pass' && m.ball.fl.to === p && m.ball.fl.ok !== false && m.ball.fl.dur - m.ball.fl.t < 0.45) {
-    k = 1 - (m.ball.fl.dur - m.ball.fl.t) / 0.45; arm.rotation.x = -0.6 - k * 1.7; arm.rotation.y = 0; elb.rotation.x = 0.35 - k * 0.25; v.g.position.y += 0.15 * k;   // sale del agua a recibir
+    k = 1 - (m.ball.fl.dur - m.ball.fl.t) / 0.45; arm.rotation.x = -0.6 - k * 1.7; arm.rotation.y = 0; elb.rotation.y = 0; elb.rotation.x = 0.35 - k * 0.25; v.g.position.y += 0.15 * k;   // sale del agua a recibir
   }
 }
 function startIntro(m) {
@@ -527,7 +535,7 @@ function introPose(p, v, tt) {
   var up = t > 3.55 && t < 3.95, slap = t >= 3.95 && t < 4.3;
   var a = sp.center ? -2.7 : -1.35 - pulse * 0.5, e = sp.center ? 0.15 : 0.35;
   if (up) { a = -2.9; e = 0.05; } if (slap) { a = -0.2; e = 0.1; }
-  v.armL.rotation.x = a; v.armR.rotation.x = a; v.elbL.rotation.x = e; v.elbR.rotation.x = e; v.armL.rotation.y = 0; v.armR.rotation.y = 0; v.body.rotation.y = 0;
+  v.armL.rotation.x = a; v.armR.rotation.x = a; v.elbL.rotation.x = e; v.elbR.rotation.x = e; v.armL.rotation.y = 0; v.armR.rotation.y = 0; v.body.rotation.y = 0; v.elbL.rotation.y = 0; v.elbR.rotation.y = 0;
   v.body.rotation.x = sp.center ? 0 : 0.32 + pulse * 0.08; v.body.rotation.z = 0;
   v.g.position.y += pulse * 0.16 + (up ? 0.28 : 0);
   return true;
@@ -695,46 +703,61 @@ function frame(now) {
           if (p.wall) {
             v.body.position.y = WATER_SINK; v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.g.position.set(p.x, Math.sin(tt * 1.7 + v.ph) * 0.03, p.z); v.g.rotation.y = 0;
             v.body.rotation.x = 0; v.body.rotation.z = 0; v.wake.position.set(p.x, 0.05, p.z); v.wake.scale.set(0.85, 0.85, 0.85);
-            v.armL.rotation.x = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28; v.armR.rotation.x = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28; v.elbL.rotation.x = 0.45; v.elbR.rotation.x = 0.45; eggbeater(v, tt, 1);
+            v.armL.rotation.x = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28; v.armR.rotation.x = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28; v.elbL.rotation.x = 0.45; v.elbR.rotation.x = 0.45; eggbeater(v, tt * 8.2 + v.ph, 1);
             return;
           }
           var bi = t.bench.indexOf(p); v.g.visible = bi >= 0; v.wake.visible = false; v.legL.visible = false; v.legR.visible = false;
           if (bi >= 0) { v.body.position.y = 0; var bx = (t.idx === 0 ? -9.7 : 9.7) + (bi - (t.bench.length - 1) / 2) * 0.95; v.g.position.set(bx, 0.34 + Math.sin(tt * 1.3 + v.ph) * 0.01, -(HW + 3.2)); v.g.rotation.y = 0; v.body.rotation.x = 0; v.body.rotation.y = 0; v.body.rotation.z = 0; v.armL.rotation.x = -0.25; v.armR.rotation.x = -0.25; v.elbL.rotation.x = 0.7; v.elbR.rotation.x = 0.7; v.armL.rotation.y = 0; v.armR.rotation.y = 0; v.head.rotation.x = 0; }
           return;
         }
-        v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.body.position.y = WATER_SINK;
-        var sp = Math.hypot(p.vx, p.vz), ph = tt * (2.6 + sp * 2.2) + v.ph, bob = Math.sin(tt * 1.7 + v.ph) * 0.03;
+        v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true;
+        var sp = Math.hypot(p.vx, p.vz);
+        var own = m.ball.owner, hold = own === p, mvv = p.mv || 0;
+        // mezcla suave entre flotar (batidora) y nadar (crol con la cabeza fuera)
+        var swT = p.out ? 0 : clamp((sp - 0.45) / 0.8, 0, 1); v.sw = v.sw == null ? swT : v.sw + (swT - v.sw) * Math.min(1, dt * 5);
+        var sw = v.sw, swimming = sw > 0.5;
+        if (swimming) v.stroke = ((v.stroke || 0) + dt * (5.2 + sp * 1.7)) % 6.2832;   // ~1-1,4 brazadas/s: brazada corta y rápida de waterpolo
+        var eb = tt * (hold || p.role === 'POR' ? 10.5 : 8.2) + v.ph;   // ciclo de batidora
+        // altura en el agua: en reposo el agua llega a las axilas; con balón o portero se eleva (patada fuerte); nadando, el pecho roza la superficie
+        var sinkT = (hold && mvv < 0.5 ? -0.12 : p.role === 'POR' ? -0.2 : -0.31) * (1 - sw) + -0.1 * sw;
+        v.sink = v.sink == null ? sinkT : v.sink + (sinkT - v.sink) * Math.min(1, dt * 4); v.body.position.y = v.sink;
+        var bob = Math.sin(eb * 2) * 0.012 * (1 - sw) + Math.sin(tt * 1.3 + v.ph) * 0.015;
         var leap = (p.role === 'POR' && m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from && m.ball.fl.from.team !== p.team) ? Math.sin(Math.min(1, m.ball.fl.t / m.ball.fl.dur) * Math.PI) * 0.32 : 0;
         var cel = !S.replay && S.celeb && tt < S.celeb.until && m.pauseT > 0 && S.celeb.team === p.team && p.role !== 'POR' && !p.out && Math.hypot(p.vx, p.vz) < 0.5;
         v.g.position.set(p.x, bob + leap + (cel ? Math.abs(Math.sin(tt * 8 + v.ph)) * 0.2 : 0), p.z); v.g.rotation.y = p.head;
-        var own = m.ball.owner, hold = own === p, mvv = p.mv || 0, lean = p.out ? 0 : Math.min(0.9, sp * 0.3);
-        var swimming = sp > 0.6 && !p.out;
-        v.body.rotation.x += (lean - v.body.rotation.x) * 0.15;
-        v.body.rotation.z += ((swimming ? Math.sin(v.stroke) * 0.14 : 0) - v.body.rotation.z) * 0.2;   // balanceo de hombros
-        if (swimming) v.stroke = (v.stroke + dt * (4 + sp * 1.6)) % 6.2832;
-        var cL = wrapA(v.stroke), cR = wrapA(v.stroke + Math.PI);   // 0 adelante, -PI/2 arriba, +-PI atrás, PI/2 abajo
-        // sin desplazarse: remada lateral a ras de agua (en ocho), con los codos flexionados
-        var scw = Math.sin(tt * 3.4 + v.ph), sc = 0.1 + Math.cos(tt * 6.8 + v.ph) * 0.1, sc2 = 0.1 - Math.cos(tt * 6.8 + v.ph) * 0.1;
-        var aL = swimming ? cL : sc, aR = swimming ? cR : sc2, yL = swimming ? 0 : -0.55 + scw * 0.35, yR = swimming ? 0 : 0.55 - scw * 0.35;
-        var bL = swimming ? 0.95 * Math.max(0, -Math.sin(cL)) : 0.55, bR = swimming ? 0.95 * Math.max(0, -Math.sin(cR)) : 0.55;
-        if (p.role === 'POR' && !swimming) { yL = -0.85 + scw * 0.3; yR = 0.85 - scw * 0.3; aL = -0.15 + sc; aR = -0.15 + sc2; }
+        // tronco: casi vertical y algo adelantado al flotar; nadando, tumbado ~20º sobre la horizontal (cadera más baja que en natación)
+        var leanT = p.out ? 0 : 0.12 * (1 - sw) + 1.22 * sw;
+        v.body.rotation.x += (leanT - v.body.rotation.x) * Math.min(1, dt * 6);
+        var roll = swimming ? Math.sin(v.stroke) * 0.32 : 0;   // rolido moderado de hombros (menor que en natación)
+        v.body.rotation.z += (0 - v.body.rotation.z) * Math.min(1, dt * 8);
+        // brazos
+        var cL = (v.stroke || 0), cR = cL + Math.PI;
+        function crawlA(c) { return wrapA(c - Math.PI / 2); }   // -PI/2 entrada delante de la cabeza, 0 bajo el cuerpo, PI/2 junto a la cadera, PI recobro por encima
+        function crawlE(c) { var f = ((c % 6.2832) + 6.2832) % 6.2832, K = [[0, 0.25], [0.8, 0.95], [1.6, 0.8], [3.1, 0.3], [4.1, 1.55], [5.3, 1.1], [6.2832, 0.25]]; for (var i = 1; i < K.length; i++) if (f <= K[i][0]) { var t0 = (f - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); t0 = t0 * t0 * (3 - 2 * t0); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * t0; } return 0.25; }
+        var scl = Math.sin(tt * 9 + v.ph);   // remada en ocho (~1,4 Hz): codos quietos, antebrazos barren hacia dentro y hacia fuera
+        var aL = 0.95, aR = 0.95, yL = -0.32, yR = 0.32, bL = -1.05, bR = -1.05, eyL = -scl * 0.5, eyR = -scl * 0.5;
+        if (p.role === 'POR') { aL = aR = 0.25; yL = -1.05; yR = 1.05; bL = bR = -0.35; eyL = eyR = -scl * 0.35; }   // portero: brazos abiertos a ras de agua
+        if (swimming) {
+          aL = crawlA(cL); aR = crawlA(cR); bL = crawlE(cL); bR = crawlE(cR); eyL = eyR = 0;
+          var rec = function (c) { var f = ((c % 6.2832) + 6.2832) % 6.2832; return f > 3.1 && f < 5.6 ? Math.sin((f - 3.1) / 2.5 * Math.PI) : 0; };
+          yL = -0.3 * rec(cL); yR = 0.3 * rec(cR);   // recobro algo abierto, con el codo alto
+        }
         var att = own || (m.ball.fl && m.ball.fl.kind === 'shot' ? m.ball.fl.from : null);
-        if (att && att.team !== p.team && p.role !== 'POR' && dist2(p, att) < 1.9) {
+        if (att && att.team !== p.team && p.role !== 'POR' && dist2(p, att) < 1.9 && !swimming) {
           // defensa con UN solo brazo arriba (dos sería falta grave): el espejo del brazo con el que el atacante lleva el balón
-          var freeA = -0.4 + Math.sin(tt * 3 + v.ph) * 0.25;
-          if (att.hand === 'Z') { aL = -2.1; bL = 0.1; yL = 0; }   // zurdo (balón en su mano izquierda) → defensor levanta su brazo derecho (armL)
-          else { aR = -2.1; bR = 0.1; yR = 0; }                      // diestro (balón en su mano derecha) → defensor levanta su brazo izquierdo (armR)
+          if (att.hand === 'Z') { aL = -2.2; bL = 0.1; yL = -0.1; eyL = 0; }
+          else { aR = -2.2; bR = 0.1; yR = 0.1; eyR = 0; }
         }
         if (hold) {
-          var holdPose = -0.95 + Math.sin(tt * 2 + v.ph) * 0.05, free = -0.4 + Math.sin(tt * 3 + v.ph) * 0.3;
-          if (p.hand === 'Z') { aR = holdPose * (1 - mvv) + cR * mvv; bR = 0.3 * (1 - mvv) + bR * mvv; yR = 0; if (mvv > 0.5) { aL = cL; yL = 0; } }
-          else { aL = holdPose * (1 - mvv) + cL * mvv; bL = 0.3 * (1 - mvv) + bL * mvv; yL = 0; if (mvv > 0.5) { aR = cR; yR = 0; } }
-          v.g.position.y += 0.12 * (1 - mvv);   // con el balón se eleva con la patada de batidora
+          // balón en la palma por encima del hombro, brazo armado; el otro brazo rema para equilibrar
+          var hp = -2.0 + Math.sin(tt * 2 + v.ph) * 0.05;
+          if (p.hand === 'Z') { aR = hp * (1 - mvv) + aR * mvv; bR = 0.85 * (1 - mvv) + bR * mvv; yR = 0.3 * (1 - mvv); eyR = 0; }
+          else { aL = hp * (1 - mvv) + aL * mvv; bL = 0.85 * (1 - mvv) + bL * mvv; yL = -0.3 * (1 - mvv); eyL = 0; }
         }
-        // transiciones suaves entre posturas (el crol va sincronizado, sin suavizar)
-        var ka = swimming ? 1 : Math.min(1, dt * 12);
-        v.armL.rotation.x += (aL - v.armL.rotation.x) * ka; v.armR.rotation.x += (aR - v.armR.rotation.x) * ka; v.armL.rotation.y += (yL - v.armL.rotation.y) * Math.min(1, dt * 12); v.armR.rotation.y += (yR - v.armR.rotation.y) * Math.min(1, dt * 12);
-        v.elbL.rotation.x += (bL - v.elbL.rotation.x) * ka; v.elbR.rotation.x += (bR - v.elbR.rotation.x) * ka; v.body.rotation.y += (0 - v.body.rotation.y) * Math.min(1, dt * 8);
+        var ka = swimming ? 1 : Math.min(1, dt * 10), ky = Math.min(1, dt * 10);
+        v.armL.rotation.x += (aL - v.armL.rotation.x) * ka; v.armR.rotation.x += (aR - v.armR.rotation.x) * ka; v.armL.rotation.y += (yL - v.armL.rotation.y) * ky; v.armR.rotation.y += (yR - v.armR.rotation.y) * ky;
+        v.elbL.rotation.x += (bL - v.elbL.rotation.x) * ka; v.elbR.rotation.x += (bR - v.elbR.rotation.x) * ka; v.elbL.rotation.y += (eyL - v.elbL.rotation.y) * ky; v.elbR.rotation.y += (eyR - v.elbR.rotation.y) * ky;
+        v.body.rotation.y += (roll - v.body.rotation.y) * (swimming ? 1 : Math.min(1, dt * 8));
         if (p.role === 'POR' && m.ball.fl && m.ball.fl.kind === 'shot' && m.ball.fl.from && m.ball.fl.from.team !== p.team) {
           var fl2 = m.ball.fl;
           if (fl2.from && fl2.from.team !== p.team && fl2.tz !== undefined) {   // estirada hacia el lado del tiro
@@ -747,14 +770,13 @@ function frame(now) {
         if (S.intro) introPose(p, v, tt);
         if (cel) { v.armL.rotation.x = -2.5 + Math.sin(tt * 9 + v.ph) * 0.25; v.armR.rotation.x = -2.5 - Math.sin(tt * 9 + v.ph) * 0.25; v.elbL.rotation.x = 0.2; v.elbR.rotation.x = 0.2; }
         var hy = 0; if (!swimming) { var bdx = m.ball.x - p.x, bdz = m.ball.z - p.z; hy = clamp(wrapA(Math.atan2(bdx, bdz) - p.head), -0.9, 0.9); } v.head.rotation.y += (hy - v.head.rotation.y) * 0.15;
-        v.body.scale.y = 1 + Math.sin(tt * 2.2 + v.ph) * 0.012;
         if (swimming) {
           var seg = Math.floor(v.stroke / 3.1416); if (seg !== v.lastSeg) { v.lastSeg = seg; fx.splash(p.x + Math.sin(p.head) * 0.75 + ((seg % 2) ? 0.25 : -0.25) * Math.cos(p.head), p.z + Math.cos(p.head) * 0.75, 2, 0.45); }
           v.foamT -= dt; if (sp > 1.4 && v.foamT < 0) { v.foamT = 0.08; fx.foam(p.x - Math.sin(p.head) * 0.5, p.z - Math.cos(p.head) * 0.5); }
         }
         if (plist.length < 28) plist.push({ x: p.x, z: p.z, s: sp });
-        if (sp > 0.6) flutter(v, tt, dt); else eggbeater(v, tt, Math.min(1, dt * 8), hold ? 1.35 : 1);
-        v.head.rotation.x = -v.body.rotation.x * 0.8;
+        if (swimming) flutter(v, v.stroke, dt); else eggbeater(v, eb, Math.min(1, dt * 8));
+        v.head.rotation.x = -v.body.rotation.x * 0.88; if (swimming) v.head.rotation.y = -v.body.rotation.y * 0.8;   // cabeza fuera mirando al frente
         v.wake.visible = !p.out; v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
       });
     });
