@@ -794,6 +794,10 @@ function frame(now) {
     var kb = m.ball.owner && !m.ball.fl ? Math.min(1, dt * 16) : 1, bob2 = m.ball.owner && (m.ball.owner.mv || 0) > 0.5 ? Math.sin(tt * 7) * 0.025 : 0;
     ballPos.x += (m.ball.x - ballPos.x) * kb; ballPos.y += (Math.max(0.05, m.ball.y) + bob2 - ballPos.y) * kb; ballPos.z += (m.ball.z - ballPos.z) * kb;
     var bo = m.ball.owner, hv = bo && !m.ball.fl && (bo.mv || 0) < 0.5 && views[bo.id] && !S.intro ? views[bo.id] : null;
+    // conducción: el balón va delante de la cabeza, empujado por la ola de proa (nunca dentro del jugador)
+    var dv = bo && !m.ball.fl && (bo.mv || 0) >= 0.5 && views[bo.id] && !S.intro ? views[bo.id] : null;
+    if (dv) { var dl = dv.body.rotation.x, fwd = 0.18 + 0.82 * Math.sin(Math.max(0, dl)) + 0.32, hdx = Math.sin(bo.head), hdz = Math.cos(bo.head), kd = Math.min(1, dt * 14);
+      ballPos.x += (dv.g.position.x + hdx * fwd - ballPos.x) * kd; ballPos.z += (dv.g.position.z + hdz * fwd - ballPos.z) * kd; ballPos.y += (0.09 + Math.sin(tt * 7) * 0.02 - ballPos.y) * kd; }
     if (hv && hv.handL) { var hnd = bo.hand === 'Z' ? hv.handR : hv.handL; hv.g.updateMatrixWorld(true); hnd.getWorldPosition(_hp); var kh = Math.min(1, dt * 18); ballPos.x += (_hp.x - ballPos.x) * kh; ballPos.y += (_hp.y + 0.1 - ballPos.y) * kh; ballPos.z += (_hp.z - ballPos.z) * kh; }
     if (S.prevOwner && !bo) { S.relFrom = { x: ballPos.x, y: ballPos.y, z: ballPos.z }; S.relT = 0; }
     S.prevOwner = bo;
