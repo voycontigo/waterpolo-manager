@@ -487,7 +487,15 @@ function flutter(v, st, dt) {
 function syncViews() { for (var k in views) { var v = views[k]; if (v.sync && v.g.visible !== false) v.sync(); } }
 function throwPose(m, p, v) {
   var c = m.pen, right = p.hand !== 'Z', arm = right ? v.armL : v.armR, elb = right ? v.elbL : v.elbR, other = right ? v.armR : v.armL, k;
-  if (c && c.shooter === p && (c.ph === 'windup' || c.ph === 'setup' && (p.mv || 0) < 0.3)) {
+  var fu = m.ball.owner === p && p.fakeAt != null ? (m.time - p.fakeAt + 0.42) / 0.42 : -1;
+  if (fu > 0 && fu < 1.5) {
+    // amago: arma el brazo, inicia el golpe y frena en seco (el balón no sale)
+    var tw0 = right ? 1 : -1, ax;
+    if (fu < 0.55) { k = fu / 0.55; ax = -1.9 - k * 1.05; } else if (fu < 1) { k = (fu - 0.55) / 0.45; ax = -2.95 + Math.sin(k * Math.PI) * 0.85; } else { k = (fu - 1) / 0.5; ax = -2.95 + k * 0.95; }
+    var rise = fu < 1 ? Math.min(1, fu / 0.4) : 1 - (fu - 1) / 0.5;
+    arm.rotation.x = ax; arm.rotation.y = 0; elb.rotation.y = 0; elb.rotation.x = 0.95 - (fu > 0.55 && fu < 1 ? Math.sin((fu - 0.55) / 0.45 * Math.PI) * 0.5 : 0); other.rotation.x = -0.5;
+    v.body.rotation.y = tw0 * 0.5 * rise * (fu < 0.55 ? 1 : fu < 1 ? 1 - Math.sin((fu - 0.55) / 0.45 * Math.PI) * 0.8 : 1); v.g.position.y += 0.28 * rise;
+  } else if (c && c.shooter === p && (c.ph === 'windup' || c.ph === 'setup' && (p.mv || 0) < 0.3)) {
     k = c.ph === 'windup' ? Math.min(1, c.t / 0.75) : 0;
     arm.rotation.x = -1.0 - k * 1.85; elb.rotation.x = 0.25 + k * 0.85; other.rotation.x = -0.9 - k * 0.3;
     v.body.rotation.x = -0.12 * k; v.g.position.y += 0.22 * k;           // se eleva con la patada de bicicleta
@@ -765,6 +773,10 @@ function frame(now) {
             v.body.rotation.z = -sd2 * 1.0 * ph2 * mag; v.g.position.x += Math.cos(p.head) * sd2 * 0.45 * ph2 * mag; v.g.position.z -= Math.sin(p.head) * sd2 * 0.45 * ph2 * mag;
             if (sd2 > 0) { v.armR.rotation.x = -2.9; v.armL.rotation.x = -1.6; } else { v.armL.rotation.x = -2.9; v.armR.rotation.x = -1.6; } v.armL.rotation.y *= 0.5; v.armR.rotation.y *= 0.5; v.elbL.rotation.x = 0.1; v.elbR.rotation.x = 0.1;
           }
+        } else if (p.role === 'POR' && own && own.team !== p.team && own.fakeAt != null && own.fakeOk) {
+          // el portero pica con el amago: salta con los brazos arriba hacia el lado del brazo del tirador
+          var fu = (m.time - own.fakeAt + 0.12) / 0.55;
+          if (fu > 0 && fu < 1) { var fj = Math.sin(fu * Math.PI), fs = own.hand === 'Z' ? -1 : 1; v.g.position.y += 0.3 * fj; v.armL.rotation.x = -2.5 * fj + v.armL.rotation.x * (1 - fj); v.armR.rotation.x = -2.5 * fj + v.armR.rotation.x * (1 - fj); v.armL.rotation.y *= 1 - fj; v.armR.rotation.y *= 1 - fj; v.elbL.rotation.x = 0.2; v.elbR.rotation.x = 0.2; v.body.rotation.z = fs * 0.25 * fj; }
         }
         throwPose(m, p, v);
         if (S.intro) introPose(p, v, tt);

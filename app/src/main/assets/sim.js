@@ -277,7 +277,7 @@ var WP = (function () {
     if (best && (bd < 0.85 || this.startT > 14)) { this.ball.x = best.x; this.ball.z = best.z; this.ev('salida', best.team, best.name + ' gana el balón de la salida'); this.setOwner(best); }
   };
   P.setOwner = function (p) {
-    this.ball.owner = p; this.ball.fl = null; this.poss = p.team; this.decT = rnd(0.5, 0.9); p.gotT = this.time;
+    this.ball.owner = p; this.ball.fl = null; this.poss = p.team; this.decT = rnd(0.5, 0.9); p.gotT = this.time; p.fakeN = 0; p.fakeT = 0; p.freeT = false;
     if (p.team !== this.lastPoss) {
       if (this.phase !== 'start' || true) { var tl = this.t[p.team].tacLog, tk0 = this.t[p.team].att + '|' + this.t[1 - p.team].def; tl[tk0] = tl[tk0] || { p: 0, g: 0 }; tl[tk0].p++; this.curTac = tk0; }
       this.lastPoss = p.team; this.phase = 'trans'; this.transT = 0; this.possT = 0; this.passCount = 0; this.counter = false; this.counterChecks = 0; this.counterT = 0; this.runners = null; var tk = this.t[p.team]; var tko = this.t[1 - p.team], tdk = TDEF[tk.def] || TDEF.individual, mk2 = TMATCH[tk.att + '|' + tko.def] || {}; tk.tok = Math.min(2, (tk.tok === undefined ? 0.6 : tk.tok) + (tk.att === 'contraataque' ? 0.24 : (tk.att === 'posicional' || tk.att === 'circulacion') ? 0.12 : 0.15) * tdk.cnt * (mk2.cntOpp || 1) * (tko.att === 'contraataque' ? 1.15 : tko.att === 'circulacion' ? 0.88 : 1));   // 'fichas' de contraataque: fijan la frecuencia media
@@ -434,6 +434,15 @@ var WP = (function () {
       }
     }
     var nd = this.nearestDef(o, team), slot = tm.slotOf[o.id];
+    if (o.freeT) {
+      // golpe franco: sin amagos. Fuera de 5 m puede tirar directo, de un solo movimiento; dentro de 5 m tiene que pasar
+      this.decT -= dt; if (this.decT > 0) return; o.freeT = false;
+      var dgF = Math.hypot(this.dir(team) * HL - o.x, o.z), pF = this.shotProbAt(o, o.x, o.z, Math.max(nd.d, 1.6), 'falta'), bF = null, bvF = 0, selfF2 = this;
+      this.mates(team).forEach(function (q) { if (q === o) return; var v0 = selfF2.passProb(o, q) * selfF2.shotProbAt(q, q.x, q.z, selfF2.nearestDef(q, team).d, null); if (v0 > bvF) { bvF = v0; bF = q; } });
+      if (dgF > 5 && dgF < 9.5 && pF > 0.2 && (pF > bvF * 1.05 || Math.random() < 0.18 * (o.a.sho / 75))) { o.direct = true; this.doShot(o, dgF, 'directo'); return; }
+      this.doPass(o, bF || this.pickTarget(o, slot), true); return;
+    }
+    if (o.fakeT > 0) { o.fakeT -= dt; if (o.fakeT > 0) return; this.decT = rnd(0.05, 0.25); }   // amago en curso: el balón no sale
     if (!this.sirenDone && this.phase !== 'start' && (this.period * this.PERIOD - this.time) * this.K <= 3) {   // últimos 3 s del cuarto: lanzamiento a ver si cuela
       this.sirenDone = true; this.doShot(o, Math.hypot(this.dir(team) * HL - o.x, o.z), 'sirena'); return;
     }
@@ -522,6 +531,9 @@ var WP = (function () {
     var ang = Math.abs(z) / Math.max(1, HL - Math.abs(x)); pg -= clamp((ang - 1.2) * 0.04, 0, 0.05);   // ángulo muy cerrado
     if (nearD > 2.2) pg += 0.07; else if (nearD < 1.0) pg -= 0.10; else if (nearD < 1.5) pg -= 0.05;
     if (why === 'counter') pg += 0.15;
+    if (why === 'directo') pg += 0.03;   // tiro directo de golpe franco: pilla a la defensa sin colocar
+    var fk = p.fakeAt != null ? this.time - p.fakeAt : 99;
+    if (fk < 1.3 && why !== 'counter' && why !== 'directo') pg += (p.fakeOk ? 0.1 : 0) * (p.a.sho / 75);   // el portero ha picado (o no) con el amago
     if (why !== 'counter') { var tf = this.tac(team); pg *= (slot === 'BOY' && dg < 5) ? tf.inside : tf.perim; }
     if (sup > 0 && why !== 'counter') {   // 4-2: castiga desde los postes; 3-3: más espacio para el tiro cruzado desde 5 m
       var inside = dg < 4.5; if (tm.pp === '33') pg *= inside ? 0.97 : 1.07; else pg *= inside ? 1.07 : 0.99;
@@ -531,7 +543,8 @@ var WP = (function () {
   P.passProb = function (o, tg) {
     var team = o.team, dd = dist(o, tg), lane = this.laneOpen(o, tg, team), open = Math.min(this.nearestDef(tg, team).d, 3), ds = this.mates(1 - team), dsum = 0, i;
     for (i = 0; i < ds.length; i++) dsum += ds[i].a.def; dsum /= Math.max(1, ds.length);
-    return clamp(0.81 + o.a.pas / 300 + open * 0.04 - (dsum - 50) * 0.0015 - o.fat * 0.18 - (lane < 0.8 ? 0.16 : 0) - dd * 0.003, 0.42, 0.97);
+    var fk2 = o.fakeAt != null && this.time - o.fakeAt < 1.3 && o.fakeOk ? 0.05 : 0;   // tras un amago la defensa se cierra sobre el tirador y se abre el pase
+    return clamp(0.81 + fk2 + o.a.pas / 300 + open * 0.04 - (dsum - 50) * 0.0015 - o.fat * 0.18 - (lane < 0.8 ? 0.16 : 0) - dd * 0.003, 0.42, 0.97);
   };
   P.laneToGoal = function (o) { var d = this.dir(o.team), m = 9; this.mates(1 - o.team).forEach(function (q) { var dd = segDist(q.x, q.z, o.x, o.z, d * HL, 0); if (dd < m) m = dd; }); return m; };
   P.shootThreshold = function (tm, slot) {
@@ -572,14 +585,25 @@ var WP = (function () {
     if (left < SHOT * 0.2) { this.doShot(o, dg, 'forzado'); return; }
     if (this.passCount >= 2 && pNow >= thr && pNow >= bv * 0.95) {
       if (slot === 'BOY' && nd.d < 1.6 && Math.random() < 0.55) { if (best && Math.random() < 0.6) this.doPass(o, best); return; }   // la boya presionada intenta sacar falta o abrir el balón
+      if (this.tryFake(o, nd, dg, slot)) return;
       this.doShot(o, dg, slot); return;
     }
-    // 4) pase que mejora claramente la ocasión
-    if (best && bv > pNow * 1.1 && bv > 0.12) { this.doPass(o, best); return; }
+    // 4) pase que mejora claramente la ocasión (a veces tras amagar el tiro para fijar al defensor)
+    if (best && bv > pNow * 1.1 && bv > 0.12) { if (pNow > 0.14 && dg < 10 && Math.random() < 0.3 && this.tryFake(o, nd, dg, slot)) return; this.doPass(o, best); return; }
     // 5) penetrar hacia la portería si el camino está libre
     if (nd.d > 2.2 && dg > 4.5 && dg < 11 && this.laneToGoal(o) > 1.8 && Math.random() < 0.55) { o.driveT = 1.6; return; }
     // 6) circular el balón con paciencia
     this.doPass(o, this.pickTarget(o, slot));
+  };
+  // Amago de tiro: arma el brazo como si fuera a lanzar y frena. Si el portero o el defensor pican, mejora el tiro o el pase siguiente.
+  P.tryFake = function (o, nd, dg, slot) {
+    if (this.counter || o.freeT || this.phase !== 'set' || (o.fakeN || 0) >= 2 || dg > 10.5 || (SHOT - this.possT) < SHOT * 0.22) return false;
+    var pf = 0.42 + (o.a.sho - 70) / 200 - (o.fakeN || 0) * 0.18; if (slot === 'BOY') pf -= 0.15;
+    if (Math.random() > pf) return false;
+    var gk = this.t[1 - o.team].goalie, gv = gk && !gk.out ? gk.a.gk : 40;
+    o.fakeN = (o.fakeN || 0) + 1; o.fakeAt = this.time + 0.42; o.fakeT = 0.42; o.fakeOk = Math.random() < 0.55 + (o.a.sho - gv) / 160; o.fakes = (o.fakes || 0) + 1;
+    if (o.fakeOk && Math.random() < 0.3) this.ev('amago', o.team, o.name + ' amaga el lanzamiento… ¡el portero pica!');
+    return true;
   };
   P.forwardTarget = function (o) {
     var team = o.team, d = this.dir(team), self = this, best = null, bw = 0;
@@ -652,8 +676,9 @@ var WP = (function () {
     else if (slot === 'BOY' && dg < 4.5) k = r < 0.35 ? 'reves' : r < 0.6 ? 'giro' : r < 0.8 ? 'dejada' : 'potente';
     else if (dg < 5) k = r < 0.35 ? 'dejada' : r < 0.6 ? 'colocado' : 'potente';
     else if (why === 'sirena') k = 'lejano';
+    else if (why === 'directo') k = 'directo';
     else k = r < 0.45 ? 'potente' : r < 0.65 ? 'bote' : r < 0.8 ? 'rosca' : r < 0.92 ? 'colocado' : 'vaselina';
-    var spd = { potente: 0.72, bote: 0.9, rosca: 0.95, colocado: 1.0, vaselina: 1.5, dejada: 1.2, reves: 0.85, giro: 0.8, lejano: 0.9 }[k];
+    var spd = { potente: 0.72, bote: 0.9, rosca: 0.95, colocado: 1.0, vaselina: 1.5, dejada: 1.2, reves: 0.85, giro: 0.8, lejano: 0.9, directo: 0.74 }[k];
     return { k: k, speed: spd, arc: k === 'vaselina' ? 1.25 : k === 'dejada' ? 0.55 : k === 'potente' ? 0.12 : 0.3, bounce: k === 'bote' };
   };
   // Narración tipo comentarista (texto)
@@ -667,6 +692,7 @@ var WP = (function () {
       dejada: ['¡GOL! {n} se la deja muerta al portero', '¡Dejada sutil de {n} y dentro!'],
       reves: ['¡GOL de revés de {n}! Ni lo vio venir', '¡Revés del boya {n} y gol!'],
       giro: ['¡{n} se gira en la boya y marca!', '¡Giro y gol de {n} desde los 2 metros!'],
+      directo: ['¡GOL de lanzamiento directo de {n} tras la falta!', '¡{n} saca la falta y la clava de un solo movimiento!'],
       lejano: ['¡GOL sobre la bocina de {n} desde lejos!', '¡Increíble! {n} marca desde su campo con el tiempo cumplido']
     },
     parada: ['¡Paradón de {g}!', '{g} detiene el tiro de {n}', '¡Reflejos de {g}! Saca la mano a tiempo', '{g} blocaje seguro ante {n}', '¡{g} se estira y despeja!'],
@@ -677,6 +703,7 @@ var WP = (function () {
     var n = f.from.name, opp = this.t[1 - f.from.team], g = opp.goalie ? opp.goalie.name : 'el portero', list = kind === 'gol' ? (NARR.gol[f.st] || NARR.gol.potente) : NARR[kind];
     var s = list[Math.floor(Math.random() * list.length)].replace(/\{n\}/g, n).replace(/\{g\}/g, g);
     if (kind === 'gol') { if (f.sup) s += ' · en superioridad'; else if (this.counter) s += ' · al contraataque'; if (asg) s += ' (asist. ' + asg.name + ')'; }
+    else if (f.st === 'directo') s += ' (lanzamiento directo de falta)';
     return s;
   };
   P.updateFlight = function (dt) {
@@ -754,7 +781,7 @@ var WP = (function () {
     def.fouls++;
     if (Math.random() < (slot === 'BOY' ? 0.80 : 0.55) && this.exclude(def, att)) { this.possT = 0; }       // la exclusión devuelve al atacante todo el reloj de posesión
     else { this.ev('falta', def.team, 'Falta de ' + def.name); this.possT = Math.min(this.possT, SHOT - 20 / K); }
-    this.setOwner(att); this.decT = 0.5;
+    this.setOwner(att); this.decT = 0.5; att.freeT = true; att.fakeN = 0;   // golpe franco: se pone en juego con un pase o, fuera de 5 m, con un tiro directo
   };
 
   // acciones del entrenador

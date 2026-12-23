@@ -22,7 +22,7 @@ var UI = (function () {
   function modeName(m) { return m === 'league' ? 'Liga' : m === 'cup' ? 'Copa' : m === 'career' ? 'Carrera de entrenador' : 'Partido rápido'; }
 
   // ---------- menú principal ----------
-  var VER = 'v0.50', cur = 'menu';
+  var VER = 'v0.51', cur = 'menu';
   var MODES = [
     { m: 'quick', cls: 'q', ic: '⚡', t: 'Partido rápido', d: 'Un partido ya, con los clubes que quieras' },
     { m: 'league', cls: 'l', ic: '🏆', t: 'Liga', d: 'Una temporada completa contra todos' },
