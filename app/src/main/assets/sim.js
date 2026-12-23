@@ -222,6 +222,7 @@ var WP = (function () {
 
   P.kickoff = function (team) {
     this.ball.fl = null; this.ball.owner = null;
+    var selfK = this; [0, 1].forEach(function (t) { selfK.t[t].field.slice().forEach(function (q) { if (q.out) selfK.release(q, true); }); });   // tras gol termina la exclusión
     for (var t = 0; t < 2; t++) { this.assignSlots(t); this.t[t].slotSig = ''; this.assignSlots(t); }
     this.updateMarks(0); this.updateMarks(1);
     // Saque tras gol: cada equipo en su campo. El que saca (normalmente el boya) en el centro exacto, los extremos en la línea de medio campo
@@ -281,7 +282,7 @@ var WP = (function () {
       if (this.phase !== 'start' || true) { var tl = this.t[p.team].tacLog, tk0 = this.t[p.team].att + '|' + this.t[1 - p.team].def; tl[tk0] = tl[tk0] || { p: 0, g: 0 }; tl[tk0].p++; this.curTac = tk0; }
       this.lastPoss = p.team; this.phase = 'trans'; this.transT = 0; this.possT = 0; this.passCount = 0; this.counter = false; this.counterChecks = 0; this.counterT = 0; this.runners = null; var tk = this.t[p.team]; var tko = this.t[1 - p.team], tdk = TDEF[tk.def] || TDEF.individual, mk2 = TMATCH[tk.att + '|' + tko.def] || {}; tk.tok = Math.min(2, (tk.tok === undefined ? 0.6 : tk.tok) + (tk.att === 'contraataque' ? 0.24 : (tk.att === 'posicional' || tk.att === 'circulacion') ? 0.12 : 0.15) * tdk.cnt * (mk2.cntOpp || 1) * (tko.att === 'contraataque' ? 1.15 : tko.att === 'circulacion' ? 0.88 : 1));   // 'fichas' de contraataque: fijan la frecuencia media
       // al recuperar la posesión (o al encajar gol y sacar), vuelven los excluidos de ese equipo
-      var self = this; this.t[p.team].field.slice().forEach(function (q) { if (q.out) self.release(q); });
+      var self = this, frc = this.time - (this.penEndT == null ? -99 : this.penEndT) < 2.5; this.t[p.team].field.slice().forEach(function (q) { if (q.out) self.release(q, frc); });
     }
   };
 
@@ -301,7 +302,7 @@ var WP = (function () {
         if (this.score[0] === this.score[1] && this.opts.noTie && !this.pkMode) { this.startShootout(); return; }
         this.finished = true; this.ev('final', -1, 'Final del partido'); return;
       }
-      this.period++; var selfP = this; [0, 1].forEach(function (tt) { selfP.t[tt].field.slice().forEach(function (q) { if (q.out) selfP.release(q); }); selfP.t[tt].players.forEach(function (q) { q.fat = Math.max(0, q.fat - 0.15); }); });
+      this.period++; var selfP = this; [0, 1].forEach(function (tt) { selfP.t[tt].field.slice().forEach(function (q) { if (q.out) selfP.release(q, true); }); selfP.t[tt].players.forEach(function (q) { q.fat = Math.max(0, q.fat - 0.15); }); });
       this.window = 'periodo'; this.runWindow();
       if (this.manualBreaks) { this.breakActive = true; this.ev('descanso', -1, 'Descanso tras el cuarto ' + (this.period - 1) + ': puedes hacer cambios y ajustar tácticas'); }
       else { this.pauseT = 1.5; this.startQuarter(); }
@@ -397,7 +398,17 @@ var WP = (function () {
       var A = all[a], B = all[b], dx = B.x - A.x, dz = B.z - A.z, dd2 = dx * dx + dz * dz;
       if (dd2 < 0.55 && dd2 > 0.0001) { var dd1 = Math.sqrt(dd2), push = (0.74 - dd1) * 0.5; A.x -= dx / dd1 * push; A.z -= dz / dd1 * push; B.x += dx / dd1 * push; B.z += dz / dd1 * push; }
     }
-    for (var t2 = 0; t2 < 2; t2++) { var k2 = 0, self2 = this; this.t[t2].field.forEach(function (p) { if (p.out) { var w = self2.wallPos(t2, k2++); p.x = w.x; p.z = w.z; p.vx = p.vz = 0; p.head = 0; if (p.sub) { var w2 = self2.wallPos(t2, k2++); p.sub.x = w2.x; p.sub.z = w2.z; p.sub.head = 0; } } }); }
+    // excluidos: nadan hasta su sitio en la zona de expulsión; primero se apartan hacia el lateral (sin cruzar la jugada) y luego siguen pegados a la corchera
+    for (var t2 = 0; t2 < 2; t2++) { var k2 = 0, self2 = this; this.t[t2].field.forEach(function (p) { if (p.out) {
+      var w = self2.wallPos(t2, k2++);
+      if (p.atWall) { p.x = w.x; p.z = w.z; p.vx = p.vz = 0; p.head = 0; if (p.relPending && !self2.pen) { self2.release(p); return; } }
+      else {
+        var tx = Math.abs(p.z - w.z) > 0.7 ? p.x + Math.max(-0.5, Math.min(0.5, w.x - p.x)) : w.x, tz = w.z;   // fase 1: hacia el lateral; fase 2: a lo largo del lateral
+        var ddx = tx - p.x, ddz = tz - p.z, dd = Math.hypot(ddx, ddz), vmax = 2.0 * (1 - 0.25 * p.fat);
+        if (Math.hypot(w.x - p.x, w.z - p.z) < 0.25) { p.atWall = true; p.x = w.x; p.z = w.z; p.vx = p.vz = 0; p.head = 0; if (p.relPending) self2.release(p); }
+        else { var vx = ddx / dd * vmax, vz = ddz / dd * vmax; p.vx += (vx - p.vx) * Math.min(1, dt * 4); p.vz += (vz - p.vz) * Math.min(1, dt * 4); p.x += p.vx * dt; p.z += p.vz * dt; p.head = Math.atan2(p.vx, p.vz); }
+      }
+      if (p.sub) { var w2 = self2.wallPos(t2, k2++); p.sub.x = w2.x; p.sub.z = w2.z; p.sub.head = 0; } } }); }
     var o = this.ball.owner;
     this.t[0].players.concat(this.t[1].players).forEach(function (q) { if (q !== o) q.mv += (0 - q.mv) * Math.min(1, dt * 3); });
     if (o && !this.ball.fl) {
@@ -720,7 +731,7 @@ var WP = (function () {
   P.exclude = function (def, att) {
     var tm = this.t[att.team], outNow = this.t[def.team].field.filter(function (p) { return p.out; }).length;
     if (def.out || this.t[def.team].goalie === def || outNow >= 2) return false;
-    def.out = true; def.excl = EXCL; def.exc = (def.exc || 0) + 1; this.t[def.team].stats.excl++; att.drawn = (att.drawn || 0) + 1; tm.stats.exclDrawn++; var pl0 = tm.ppLog[tm.pp] || (tm.ppLog[tm.pp] = { n: 0, g: 0 }); pl0.n++; this.t[def.team].slotSig = ''; tm.slotSig = '';
+    def.out = true; def.atWall = false; def.relPending = false; def.excl = EXCL; def.exc = (def.exc || 0) + 1; this.t[def.team].stats.excl++; att.drawn = (att.drawn || 0) + 1; tm.stats.exclDrawn++; var pl0 = tm.ppLog[tm.pp] || (tm.ppLog[tm.pp] = { n: 0, g: 0 }); pl0.n++; this.t[def.team].slotSig = ''; tm.slotSig = '';
     this.ev('exclusion', def.team, 'Exclusión de ' + def.name + ' (' + def.exc + '.ª) · ' + tm.name + ' en superioridad');
     if (def.exc >= 3) {
       def.fouledOut = true; this.ev('expulsion', def.team, def.name + ' suma 3 exclusiones: no puede volver al partido');
@@ -809,8 +820,9 @@ var WP = (function () {
     tm.field[i] = inP; tm.bench[j] = outP; tm.slotSig = ''; tm.subs++; if (outP === tm.goalie) tm.goalie = inP;
     this.ev('cambio', tm.idx, 'Entra ' + inP.name + ' por ' + outP.name + (outP.fouledOut ? ' (expulsado definitivamente)' : ''));
   };
-  P.release = function (p) {
-    if (!p.out) return; var tm = this.t[p.team]; p.out = false; p.excl = 0; tm.slotSig = '';
+  P.release = function (p, force) {
+    if (!p.out) return; if ((!p.atWall || this.pen) && !force) { p.relPending = true; return; }   // solo puede volver a entrar tras llegar a la zona de reentrada
+    p.relPending = false; var tm = this.t[p.team]; p.out = false; p.excl = 0; tm.slotSig = '';
     if (p.sub) { var inP = p.sub; p.sub = null; this.swapIn(tm, p, inP); }
     else if (p.fouledOut) { var c = this.bestSub(p.team, p); if (c) this.swapIn(tm, p, c); }
   };
@@ -843,7 +855,7 @@ var WP = (function () {
     this.pk = { score: [0, 0], taken: [0, 0], marks: [[], []], idx: 0, first: Math.random() < 0.5 ? 0 : 1, cur: null, done: false, endT: 0, shooters: [[], []], slot: {} };
     this.ball.owner = null; this.ball.fl = null; this.ball.x = 0; this.ball.z = 0; this.ball.y = 0.17; this.phase = 'pk'; this.poss = -1; this.window = null;
     [0, 1].forEach(function (t) {
-      var tm = self.t[t], d = self.dir(t); tm.field.slice().forEach(function (p) { if (p.out) self.release(p); });
+      var tm = self.t[t], d = self.dir(t); tm.field.slice().forEach(function (p) { if (p.out) self.release(p, true); });
       var list = tm.field.filter(function (p) { return p.role !== 'POR'; }).sort(function (a, b) { return b.a.sho - a.a.sho; }); self.pk.shooters[t] = list;
       list.forEach(function (p, i) { self.pk.slot[p.id] = { x: d * (HL - 2.2 - 1.3 * i), z: t === 0 ? 9.2 : -9.2 }; p.x = self.pk.slot[p.id].x; p.z = self.pk.slot[p.id].z; p.vx = p.vz = 0; p.mv = 0; p.sprint = false; });
       tm.goalie.x = -d * (HL - 0.7); tm.goalie.z = 0; tm.goalie.vx = tm.goalie.vz = 0; tm.goalie.head = d > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -997,7 +1009,7 @@ var WP = (function () {
     this.ball.x = sh.x + fx * 0.42 + rx * sd; this.ball.z = sh.z + fz * 0.42 + rz * sd; this.ball.y = y;
   };
   P.endPenalty = function () {
-    var c = this.pen, team = c.team, opp = this.t[1 - team], sh = c.shooter; this.pen = null; this.ball.fl = null; sh.mv = 0;
+    var c = this.pen, team = c.team, opp = this.t[1 - team], sh = c.shooter; this.pen = null; this.penEndT = this.time; this.ball.fl = null; sh.mv = 0;
     c.gk.x = c.d * (HL - 0.7); c.gk.z = 0;
     if (c.res === 'gol') {
       this.score[team]++; this.t[team].stats.goals++; sh.goals++; this.t[team].stats.penGoals++; this.lastPass = null; this.statGoal(sh, team);

@@ -714,7 +714,7 @@ function frame(now) {
         var sp = Math.hypot(p.vx, p.vz);
         var own = m.ball.owner, hold = own === p, mvv = p.mv || 0;
         // mezcla suave entre flotar (batidora) y nadar (crol con la cabeza fuera)
-        var swT = p.out ? 0 : clamp((sp - 0.45) / 0.8, 0, 1); v.sw = v.sw == null ? swT : v.sw + (swT - v.sw) * Math.min(1, dt * 5);
+        var swT = (p.out && p.atWall) ? 0 : clamp((sp - 0.45) / 0.8, 0, 1); v.sw = v.sw == null ? swT : v.sw + (swT - v.sw) * Math.min(1, dt * 5);
         var sw = v.sw, swimming = sw > 0.5;
         if (swimming) v.stroke = ((v.stroke || 0) + dt * (5.2 + sp * 1.7)) % 6.2832;   // ~1-1,4 brazadas/s: brazada corta y rápida de waterpolo
         var eb = tt * (hold || p.role === 'POR' ? 10.5 : 8.2) + v.ph;   // ciclo de batidora
@@ -726,7 +726,7 @@ function frame(now) {
         var cel = !S.replay && S.celeb && tt < S.celeb.until && m.pauseT > 0 && S.celeb.team === p.team && p.role !== 'POR' && !p.out && Math.hypot(p.vx, p.vz) < 0.5;
         v.g.position.set(p.x, bob + leap + (cel ? Math.abs(Math.sin(tt * 8 + v.ph)) * 0.2 : 0), p.z); v.g.rotation.y = p.head;
         // tronco: casi vertical y algo adelantado al flotar; nadando, tumbado ~20º sobre la horizontal (cadera más baja que en natación)
-        var leanT = p.out ? 0 : 0.12 * (1 - sw) + 1.22 * sw;
+        var leanT = (p.out && p.atWall) ? 0 : 0.12 * (1 - sw) + 1.22 * sw;
         v.body.rotation.x += (leanT - v.body.rotation.x) * Math.min(1, dt * 6);
         var roll = swimming ? Math.sin(v.stroke) * 0.32 : 0;   // rolido moderado de hombros (menor que en natación)
         v.body.rotation.z += (0 - v.body.rotation.z) * Math.min(1, dt * 8);
@@ -777,7 +777,7 @@ function frame(now) {
         if (plist.length < 28) plist.push({ x: p.x, z: p.z, s: sp });
         if (swimming) flutter(v, v.stroke, dt); else eggbeater(v, eb, Math.min(1, dt * 8));
         v.head.rotation.x = -v.body.rotation.x * 0.88; if (swimming) v.head.rotation.y = -v.body.rotation.y * 0.8;   // cabeza fuera mirando al frente
-        v.wake.visible = !p.out; v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
+        v.wake.visible = !(p.out && p.atWall); v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
       });
     });
     syncViews();
