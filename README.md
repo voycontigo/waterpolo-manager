@@ -19,3 +19,7 @@ Abre `app/src/main/assets/index.html`.
 
 ## Nota
 Uso personal: contiene nombres de clubes reales. Antes de publicarlo habría que cambiarlos por ficticios.
+
+## Créditos
+
+- Modelo de jugador: *Universal Base Characters* de Quaternius (licencia CC0), adaptado con `tools/build_player3.py` (adelgazado a complexión de nadador, sin ropa interior pintada, con gorro y bañador propios).

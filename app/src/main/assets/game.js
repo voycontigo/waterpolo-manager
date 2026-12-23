@@ -150,7 +150,7 @@ var wakeGeo = new THREE.PlaneGeometry(1.5, 1.5), wakeMat = new THREE.MeshBasicMa
 function buildPlayer(p, team) {
   var skins = [0xe0ab84, 0xcf9467, 0xa06a45, 0x6e4128], skin = skins[p.id % 4], cap = p.role === 'POR' ? 0xe02020 : team.color;
   var capAlt = p.role === 'POR' ? 0x8a1010 : (team.idx === 0 ? 0xdc2626 : 0x1d4ed8); if (WP.cdist(cap, capAlt) < 160) capAlt = 0xffffff;
-  var r = PLAYER2.makePlayer({ skin: skin, suit: team.idx === 0 ? 0x1b2f7a : 0xf0f0f5, suitAlt: team.idx === 0 ? 0xffffff : 0x1d4ed8, cap: cap, capAlt: capAlt, gk: p.role === 'POR', num: p.num });
+  var r = (window.PLAYER3 || PLAYER2).makePlayer({ skin: skin, suit: team.idx === 0 ? 0x1b2f7a : 0xf0f0f5, suitAlt: team.idx === 0 ? 0xffffff : 0x1d4ed8, cap: cap, capAlt: capAlt, gk: p.role === 'POR', num: p.num });
   r.body.position.y = WATER_SINK;
   r.g.traverse(function (o) { if (o.isMesh && o !== r.rim) { o.castShadow = true; o.receiveShadow = true; } });
   var g = r.g;
@@ -159,7 +159,7 @@ function buildPlayer(p, team) {
   sp.scale.set(0.36, 0.36, 1); sp.position.y = 1.05; sp.renderOrder = 5; g.add(sp);
   var wake = new THREE.Mesh(wakeGeo, wakeMat); wake.rotation.x = -Math.PI / 2; wake.visible = false; scene.add(wake);
   scene.add(g);
-  return { numCv: ncv, numTex: ntex, numBg: hex(team.color), excShown: 0, g: g, body: r.body, head: r.head, armL: r.armL, armR: r.armR, elbL: r.elbL, elbR: r.elbR, handL: r.handL, handR: r.handR, legL: r.legL, legR: r.legR, kneeL: r.kneeL, kneeR: r.kneeR, rim: r.rim, stroke: Math.random() * 6, lastSeg: 0, foamT: 0, ph: Math.random() * 6, wake: wake };
+  return { numCv: ncv, numTex: ntex, numBg: hex(team.color), excShown: 0, g: g, body: r.body, head: r.head, armL: r.armL, armR: r.armR, elbL: r.elbL, elbR: r.elbR, handL: r.handL, handR: r.handR, legL: r.legL, legR: r.legR, kneeL: r.kneeL, kneeR: r.kneeR, sync: r.sync, rim: r.rim, stroke: Math.random() * 6, lastSeg: 0, foamT: 0, ph: Math.random() * 6, wake: wake };
 }
 function buildAll() {
   for (var id in views) { scene.remove(views[id].g); scene.remove(views[id].wake); } views = {};
@@ -475,6 +475,8 @@ function flutter(v, tt, dt) {
   legTo(v.legL, 0.05 + f * 0.22, -0.05, k); legTo(v.legR, 0.05 - f * 0.22, 0.05, k);
   if (v.kneeL) { legTo(v.kneeL, 0.15 + Math.max(0, f) * 0.5, 0, k); legTo(v.kneeR, 0.15 + Math.max(0, -f) * 0.5, 0, k); }
 }
+// copia la pose del esqueleto guía a los huesos del modelo realista
+function syncViews() { for (var k in views) { var v = views[k]; if (v.sync && v.g.visible !== false) v.sync(); } }
 function throwPose(m, p, v) {
   var c = m.pen, right = p.hand !== 'Z', arm = right ? v.armL : v.armR, elb = right ? v.elbL : v.elbR, other = right ? v.armR : v.armL, k;
   if (c && c.shooter === p && (c.ph === 'windup' || c.ph === 'setup' && (p.mv || 0) < 0.3)) {
@@ -756,6 +758,7 @@ function frame(now) {
         v.wake.visible = !p.out; v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
       });
     });
+    syncViews();
     var bfl = m.ball.fl, bkey = bfl ? bfl.kind + '|' + bfl.tx + '|' + bfl.tz : '';
     if (bkey !== S.flKey) { if (!bfl && S.flKey && ballPos.y < 0.5 && !m.ball.owner) fx.splash(ballPos.x, ballPos.z, 7, 0.55); S.flKey = bkey; S.flS = bfl ? { x: ballPos.x, y: ballPos.y, z: ballPos.z, sx: m.ball.x, sy: m.ball.y, sz: m.ball.z } : null; }
     if (bfl && S.flS) {
@@ -792,6 +795,7 @@ function frame(now) {
   updateCam(dt);
   if (env.roof) env.roof.visible = camera.position.y < 13.8;   // en vista cenital el techo del pabellón no tapa el campo
   if (m && S.match) { var bp = env.boardPos; bvec.set(bp.x, bp.y, bp.z).project(camera); var dx = camera.position.x - bp.x, dy = camera.position.y - bp.y, dz = camera.position.z - bp.z, vis = bvec.z < 1 && Math.abs(bvec.x) < 0.9 && Math.abs(bvec.y) < 0.85 && (dx * dx + dy * dy + dz * dz) < 1500; if (vis !== S.boardVis) { S.boardVis = vis; $('score').style.display = vis ? 'none' : 'flex'; } }
+  syncViews();
   renderer.render(scene, camera);
 }
 applyQuality(); setView('free'); requestAnimationFrame(frame);
