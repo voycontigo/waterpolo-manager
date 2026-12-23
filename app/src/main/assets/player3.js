@@ -43,8 +43,11 @@ var PLAYER3 = (function () {
       x.fillStyle = 'rgba(0,0,0,.16)'; [0.25, 0.5, 0.75].forEach(function (s) { x.fillRect(w * s - 1.5, 0, 3, h * 0.75); });
       var g0 = x.createLinearGradient(0, 0, 0, h); g0.addColorStop(0, 'rgba(255,255,255,.10)'); g0.addColorStop(0.5, 'rgba(255,255,255,0)'); g0.addColorStop(1, 'rgba(0,0,0,.12)'); x.fillStyle = g0; x.fillRect(0, 0, w, h);
       x.font = 'bold italic 34px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col > 0xdddddd ? css(alt) : '#ffffff'; x.fillText('H2O', w / 2, h * 0.78);
-      x.font = 'bold 104px Arial, sans-serif';
-      [0, w].forEach(function (cx) { x.lineWidth = 9; x.strokeStyle = col > 0xdddddd ? '#ffffff' : css(alt === 0xffffff ? 0x000000 : alt); x.globalAlpha = 0.35; x.strokeText(String(num), cx, h * 0.52); x.globalAlpha = 1; x.fillStyle = col > 0xdddddd ? css(alt) : '#ffffff'; x.fillText(String(num), cx, h * 0.52); });
+      // número a cada lado, por encima de las orejeras, en un color que contraste con el gorro
+      var r = (col >> 16) & 255, gg = (col >> 8) & 255, b = col & 255, lum = (0.299 * r + 0.587 * gg + 0.114 * b) / 255;
+      var fill = lum > 0.55 ? '#0f172a' : '#ffffff', edge = lum > 0.55 ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.55)';
+      x.font = 'bold 92px Arial, sans-serif';
+      [0.25, 0.75].forEach(function (cu) { var cx = cu * w, cy = h * 0.5; x.lineJoin = 'round'; x.lineWidth = 8; x.strokeStyle = edge; x.strokeText(String(num), cx, cy); x.fillStyle = fill; x.fillText(String(num), cx, cy); });
     });
   }
   function briefTex(col, stripe) {
