@@ -37,10 +37,10 @@ var PLAYER2 = (function () {
     for (j = 0; j <= nv; j++) { var p0 = j * W, p1 = j * W + nu; var x = n.getX(p0) + n.getX(p1), y = n.getY(p0) + n.getY(p1), z = n.getZ(p0) + n.getZ(p1), l = Math.hypot(x, y, z) || 1; n.setXYZ(p0, x / l, y / l, z / l); n.setXYZ(p1, x / l, y / l, z / l); }
     return g;
   }
-  function shade(d) { return Math.max(0.74, Math.min(1.08, 0.93 + d * 3.2)); }
+  function shade(d) { return Math.max(0.82, Math.min(1.05, 0.95 + d * 2.2)); }
 
   // ---------- torso ----------
-  var torsoP = prof([[-0.06, 0.18, 0.13], [0.02, 0.185, 0.132], [0.1, 0.176, 0.128], [0.2, 0.198, 0.138], [0.31, 0.245, 0.155], [0.41, 0.268, 0.162], [0.47, 0.25, 0.148], [0.52, 0.215, 0.13], [0.565, 0.15, 0.1], [0.6, 0.08, 0.072]]);
+  var torsoP = prof([[-0.06, 0.17, 0.124], [0.02, 0.176, 0.126], [0.1, 0.166, 0.121], [0.2, 0.182, 0.129], [0.31, 0.218, 0.143], [0.41, 0.235, 0.148], [0.47, 0.226, 0.137], [0.52, 0.198, 0.124], [0.565, 0.143, 0.097], [0.6, 0.076, 0.069]]);   // complexión de nadador: fibrado, sin volumen de culturista
   var torsoB = mirror([
     [0.52, 0.405, 0.36, 0.06, 0.034], [0.5, 0.338, 0.42, 0.012, -0.012],                  // pectorales y su borde inferior
     [0.17, 0.275, 0.11, 0.028, 0.013], [0.17, 0.2, 0.11, 0.028, 0.014], [0.17, 0.125, 0.11, 0.028, 0.013], [0.16, 0.05, 0.11, 0.03, 0.01], // abdominales
@@ -49,7 +49,7 @@ var PLAYER2 = (function () {
     [0.92, 0.25, 0.07, 0.012, 0.006], [0.95, 0.29, 0.07, 0.012, 0.006], [0.98, 0.33, 0.07, 0.012, 0.005], // serrato
     [2.05, 0.31, 0.45, 0.1, 0.03], [2.75, 0.49, 0.45, 0.06, 0.022], [2.6, 0.12, 0.2, 0.1, 0.01], // dorsales, trapecio, lumbares
     [PI, 0.25, 0.06, 0.32, -0.014], [1.35, 0.47, 0.35, 0.05, 0.03]                        // columna, hombro
-  ]);
+  ]).map(function (b) { return [b[0], b[1], b[2], b[3], b[4] * (b[4] < 0 ? 0.9 : 0.7)]; });
   function torsoFn(u, v) {
     var y = 0.6 - v * 0.66, a = (u - 0.5) * TAU, r = torsoP(y), d = bumps(torsoB, a, y);
     return [Math.sin(a) * (r[0] + d), y, Math.cos(a) * (r[1] + d), shade(d)];
@@ -64,9 +64,9 @@ var PLAYER2 = (function () {
   // ---------- cabeza ----------
   var HR = [0.112, 0.138, 0.124];   // semiejes x, y, z
   var headB = mirror([
-    [0, 0.05, 0.55, 0.016, 0.012], [0.36, 0.022, 0.13, 0.02, -0.009],                     // arco ciliar, cuencas
-    [0, -0.01, 0.055, 0.04, 0.026], [0, -0.042, 0.075, 0.016, 0.02], [0.12, -0.05, 0.06, 0.012, 0.007], // nariz
-    [0.6, -0.005, 0.22, 0.028, 0.009], [0.78, -0.065, 0.25, 0.03, -0.006],                // pómulos, mejillas
+    [0, 0.05, 0.55, 0.016, 0.015], [0.36, 0.022, 0.13, 0.02, -0.015],                     // arco ciliar, cuencas
+    [0, -0.008, 0.045, 0.038, 0.03], [0, -0.04, 0.07, 0.016, 0.026], [0.11, -0.05, 0.055, 0.012, 0.009], [0, -0.062, 0.04, 0.01, -0.004], // nariz
+    [0.6, -0.005, 0.22, 0.028, 0.014], [0.78, -0.065, 0.25, 0.03, -0.006],                // pómulos, mejillas
     [0, -0.077, 0.2, 0.011, 0.006], [0, -0.092, 0.17, 0.009, 0.005], [0, -0.084, 0.21, 0.003, -0.003], // labios
     [0, -0.12, 0.24, 0.02, 0.012], [1.15, -0.09, 0.3, 0.035, 0.012], [1.25, 0.06, 0.3, 0.05, -0.006]  // mentón, mandíbula, sienes
   ]);
@@ -96,19 +96,21 @@ var PLAYER2 = (function () {
       return [Math.sin(a) * rr, Math.cos(a) * rr * 0.92, t * len, shade(d)];
     });
   }
-  var thighP = prof([[0, 0.104], [0.12, 0.102], [0.45, 0.075], [0.56, 0.058], [0.62, 0.056], [0.7, 0.063], [0.78, 0.055], [0.93, 0.037], [1, 0.035]]);
+  var thighP = prof([[0, 0.096], [0.25, 0.09], [0.75, 0.068], [0.92, 0.058], [1, 0.056]]), shinP = prof([[0, 0.055], [0.22, 0.06], [0.45, 0.054], [0.85, 0.037], [1, 0.035]]);
+  function thighB(sx) { var inn = -sx * 0.7; return [[0, 0.45, 0.45, 0.25, 0.008], [inn, 0.8, 0.3, 0.12, 0.007], [PI, 0.5, 0.5, 0.3, 0.006], [0, 0.97, 0.3, 0.05, 0.005]]; }
+  function shinB(sx) { var inn = -sx * 0.7; return [[PI + inn * 0.4, 0.25, 0.4, 0.14, 0.012], [PI - inn * 0.4, 0.22, 0.35, 0.12, 0.009]]; }
   function legBumps(sx) {   // sx: lado; el interior del muslo mira hacia -sx
     var inn = -sx * 0.7;
     return [[0, 0.22, 0.45, 0.12, 0.016], [inn, 0.44, 0.3, 0.06, 0.012], [-inn, 0.3, 0.4, 0.12, 0.008], [PI, 0.25, 0.5, 0.15, 0.01],
       [0, 0.535, 0.25, 0.025, 0.008], [PI + inn * 0.4, 0.66, 0.4, 0.07, 0.02], [PI - inn * 0.4, 0.64, 0.35, 0.06, 0.016], [0.25 * -sx, 0.72, 0.18, 0.1, 0.005]];
   }
-  var upperP = prof([[0, 0.076], [0.15, 0.074], [0.5, 0.064], [0.85, 0.052], [1, 0.049]]);
-  var upperB = [[0, 0.55, 0.5, 0.17, 0.025], [PI, 0.42, 0.55, 0.2, 0.02], [1.4, 0.2, 0.4, 0.12, 0.008], [-1.4, 0.2, 0.4, 0.12, 0.008]];
-  var foreP = prof([[0, 0.052], [0.22, 0.06], [0.55, 0.049], [0.9, 0.034], [1, 0.033]]);
+  var upperP = prof([[0, 0.068], [0.15, 0.066], [0.5, 0.057], [0.85, 0.047], [1, 0.044]]);
+  var upperB = [[0, 0.55, 0.5, 0.17, 0.012], [PI, 0.42, 0.55, 0.2, 0.011], [1.4, 0.2, 0.4, 0.12, 0.008], [-1.4, 0.2, 0.4, 0.12, 0.008]];
+  var foreP = prof([[0, 0.047], [0.22, 0.053], [0.55, 0.044], [0.9, 0.031], [1, 0.03]]);
   var foreB = [[0.9, 0.22, 0.45, 0.12, 0.01], [-0.6, 0.25, 0.5, 0.15, 0.008]];
 
   var GC = {};
-  function geo(k, f) { return GC[k] || (GC[k] = f()); }
+  function geo(k, f) { if (GC[k]) return GC[k]; var g = f(); if (!g.attributes.color) { var n = g.attributes.position.count, c = new Float32Array(n * 3).fill(1); g.setAttribute('color', new T.BufferAttribute(c, 3)); } return (GC[k] = g); }
   function partsGeo(list) {   // fusiona [geom, matrix] en una sola geometría
     var pos = [], nor = [], col = [], uv = [];
     list.forEach(function (it) {
@@ -147,14 +149,16 @@ var PLAYER2 = (function () {
       function P(a, y) { return [(a / TAU + 0.5) * w, thOfY(y) / PI * h]; }
       // cejas
       [-1, 1].forEach(function (s) {
-        x.strokeStyle = 'rgba(60,38,25,.85)'; x.lineCap = 'round'; x.lineWidth = 9;
+        x.strokeStyle = 'rgba(55,36,24,.8)'; x.lineCap = 'round'; x.lineWidth = 6;
         var p1 = P(s * 0.15, 0.047), p2 = P(s * 0.36, 0.055), p3 = P(s * 0.55, 0.045);
         x.beginPath(); x.moveTo(p1[0], p1[1]); x.quadraticCurveTo(p2[0], p2[1] - 6, p3[0], p3[1]); x.stroke();
         // sombra de párpado
         var e = P(s * 0.36, 0.022); var gr = x.createRadialGradient(e[0], e[1], 2, e[0], e[1], 26); gr.addColorStop(0, 'rgba(120,70,50,.35)'); gr.addColorStop(1, 'rgba(120,70,50,0)'); x.fillStyle = gr; x.fillRect(e[0] - 30, e[1] - 30, 60, 60);
       });
+      // pelo corto en la nuca (asoma bajo el gorro)
+      for (var hi = 0; hi < 9000; hi++) { var ha = (Math.random() < 0.5 ? -1 : 1) * (1.75 + Math.random() * 1.4), hy = -0.075 + Math.random() * 0.1; var hp = P(ha, hy); x.fillStyle = 'rgba(' + (40 + Math.random() * 25 | 0) + ',' + (30 + Math.random() * 15 | 0) + ',22,' + (0.45 + Math.random() * 0.4) + ')'; x.fillRect(hp[0], hp[1], 1.5, 3); }
       // labios
-      var m = P(0, -0.084); x.fillStyle = 'rgba(170,80,70,.55)'; x.beginPath(); x.ellipse(m[0], m[1], 26, 9, 0, 0, TAU); x.fill();
+      var m = P(0, -0.084); x.fillStyle = 'rgba(160,85,75,.35)'; x.beginPath(); x.ellipse(m[0], m[1], 24, 8, 0, 0, TAU); x.fill();
       x.strokeStyle = 'rgba(90,35,30,.7)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(m[0] - 24, m[1]); x.quadraticCurveTo(m[0], m[1] + 3, m[0] + 24, m[1]); x.stroke();
       // barba incipiente en mandíbula
       for (var i = 0; i < 2600; i++) { var a = (Math.random() - 0.5) * 2.6, y = -0.06 - Math.random() * 0.075; if (Math.abs(a) < 0.25 && y > -0.1) continue; var p = P(a, y); x.fillStyle = 'rgba(70,45,30,' + (0.06 + Math.random() * 0.08) + ')'; x.fillRect(p[0], p[1], 2, 2); }
@@ -165,8 +169,9 @@ var PLAYER2 = (function () {
     return cv(512, 256, function (x, w, h) {
       x.fillStyle = css(col); x.fillRect(0, 0, w, h);
       // costuras y franja central
-      x.fillStyle = css(alt); x.fillRect(w / 2 - 7, 0, 14, h * 0.55); x.fillRect(0, 0, 7, h * 0.55); x.fillRect(w - 7, 0, 7, h * 0.55);
-      x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(0, 0, w, h * 0.25);
+      x.fillStyle = 'rgba(0,0,0,.18)'; [0.25, 0.5, 0.75].forEach(function (s) { x.fillRect(w * s - 1.5, 0, 3, h * 0.7); });
+      x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, 0, w, h * 0.25);
+      x.font = 'bold italic 30px Arial, sans-serif'; x.textAlign = 'center'; x.fillStyle = gk || col > 0xdddddd ? css(alt) : '#ffffff'; x.fillText('H2O', w / 2, h * 0.84);
       x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, h - 10, w, 10);
       // número en la nuca (u=0 / u=1)
       x.font = 'bold 112px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -177,9 +182,11 @@ var PLAYER2 = (function () {
     return cv(512, 256, function (x, w, h) {
       x.fillStyle = css(col); x.fillRect(0, 0, w, h);
       // panel lateral (lado izquierdo del jugador: u≈0.75)
-      x.fillStyle = css(stripe); x.beginPath(); x.moveTo(w * 0.66, 0); x.lineTo(w * 0.82, 0); x.lineTo(w * 0.8, h); x.lineTo(w * 0.7, h); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, 0, w, 10);
-      x.font = 'bold 70px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = css(stripe); x.fillText(String(num), w * 0.43, h * 0.35);
+      [[0.25, -1], [0.75, 1]].forEach(function (q) {   // paneles laterales con ribete blanco
+        var c0 = w * q[0]; x.fillStyle = css(stripe); x.beginPath(); x.moveTo(c0 - w * 0.06, 0); x.lineTo(c0 + w * 0.06, 0); x.lineTo(c0 + w * 0.03, h * 0.55); x.lineTo(c0 - w * 0.03, h * 0.55); x.fill();
+        x.strokeStyle = '#f4f4f4'; x.lineWidth = 3; var ex = c0 - q[1] * w * 0.06; x.beginPath(); x.moveTo(ex, 0); x.lineTo(c0 - q[1] * w * 0.03, h * 0.55); x.stroke();
+      });
+      x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, 0, w, 6);
     });
   }
   var grillTex = null;
@@ -191,11 +198,11 @@ var PLAYER2 = (function () {
   function lin(c) { var o = new T.Color(c), l = o.clone(); if (l.convertSRGBToLinear) l.convertSRGBToLinear(); return o.lerp(l, 0.55); }   // tono de piel algo más cálido sin oscurecer las pieles morenas
   function skinMat(skin) {
     var k = 's' + skin; if (matCache[k]) return matCache[k];
-    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), vertexColors: true, roughness: 0.5, metalness: 0.0, clearcoat: 0.45, clearcoatRoughness: 0.35 }));   // piel mojada
+    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), vertexColors: true, roughness: 0.5, metalness: 0.0, clearcoat: 0.3, clearcoatRoughness: 0.3 }));   // piel mojada
   }
   function faceMat(skin) {
     var k = 'f' + skin; if (matCache[k]) return matCache[k];
-    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), map: getFaceTex(), vertexColors: true, roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.35 }));
+    return (matCache[k] = new T.MeshPhysicalMaterial({ color: lin(skin), map: getFaceTex(), vertexColors: true, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.3 }));
   }
 
   // ---------- montaje ----------
@@ -203,25 +210,25 @@ var PLAYER2 = (function () {
     var skin = opts.skin, num = opts.num == null ? 7 : opts.num;
     var g = new T.Group(), body = new T.Group(); g.add(body);
     var mSkin = skinMat(skin);
-    var torso = new T.Mesh(geo('torso', function () { return sculpt(56, 44, torsoFn); }), mSkin); body.add(torso);
+    var torso = new T.Mesh(geo('torso', function () { return sculpt(40, 32, torsoFn); }), mSkin); body.add(torso);
     var neck = new T.Mesh(geo('neck', function () { return limb(0.16, prof([[0, 0.068], [0.5, 0.06], [1, 0.058]]), [[0.9, 0.45, 0.25, 0.3, 0.008], [-0.9, 0.45, 0.25, 0.3, 0.008]], 'y', 16, 6); }), mSkin);
     neck.rotation.x = PI; neck.position.set(0, 0.54, 0.005); body.add(neck);
-    var slip = new T.Mesh(geo('slip', function () { return sculpt(48, 18, slipFn); }), new T.MeshStandardMaterial({ map: slipTex(opts.suit, num, opts.suitAlt != null ? opts.suitAlt : 0xffffff), roughness: 0.35, metalness: 0.05 }));
+    var slip = new T.Mesh(geo('slip', function () { return sculpt(36, 12, slipFn); }), new T.MeshPhysicalMaterial({ map: slipTex(opts.suit, num, opts.suitAlt != null ? opts.suitAlt : 0xffffff), roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.25 }));
     body.add(slip);
     // cabeza
     var head = new T.Group(); head.position.set(0, 0.745, 0.012); body.add(head);
-    head.add(new T.Mesh(geo('head', function () { return sculpt(48, 36, headFn); }), faceMat(skin)));
-    var eyeW = new T.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.25 }), eyeI = new T.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.2 });
+    head.add(new T.Mesh(geo('head', function () { return sculpt(36, 28, headFn); }), faceMat(skin)));
+    var eyeW = new T.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.25 }), eyeI = new T.MeshStandardMaterial({ color: 0x5a4628, roughness: 0.15 });
     [-1, 1].forEach(function (s) {
-      var p = headPt(s * 0.35, thOfY(0.022), -0.006);
-      var e = new T.Mesh(geo('eye', function () { return new T.SphereGeometry(0.0155, 12, 10); }), eyeW); e.position.set(p[0], p[1], p[2]); e.scale.set(1.2, 0.68, 0.7); head.add(e);
+      var p = headPt(s * 0.35, thOfY(0.022), -0.002);
+      var e = new T.Mesh(geo('eye', function () { return new T.SphereGeometry(0.0155, 12, 10); }), eyeW); e.position.set(p[0], p[1], p[2]); e.scale.set(1.15, 0.62, 0.7); head.add(e);
       var ir = new T.Mesh(geo('iris', function () { return new T.SphereGeometry(0.0082, 10, 8); }), eyeI); ir.position.set(p[0] * 0.98, p[1] - 0.001, p[2] + 0.0095); ir.scale.set(1, 1, 0.45); head.add(ir);
     });
     // gorro
     var cap = opts.cap, alt = opts.capAlt;
-    var mCap = new T.MeshStandardMaterial({ map: capTex(cap, alt, num, opts.gk), roughness: 0.5, side: T.DoubleSide });
-    head.add(new T.Mesh(geo('cap', function () { return sculpt(48, 16, capFn); }), mCap));
-    var mGuard = new T.MeshStandardMaterial({ color: lin(cap), map: getGrill(), roughness: 0.4 }), mTie = new T.MeshStandardMaterial({ color: 0xf6f6f6, roughness: 0.6 });
+    var mCap = new T.MeshPhysicalMaterial({ map: capTex(cap, alt, num, opts.gk), roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.2, side: T.DoubleSide });
+    head.add(new T.Mesh(geo('cap', function () { return sculpt(36, 12, capFn); }), mCap));
+    var mGuard = new T.MeshStandardMaterial({ color: lin(cap), map: getGrill(), roughness: 0.4 }), mTie = new T.MeshStandardMaterial({ color: lin(cap).multiplyScalar(0.75), roughness: 0.6 });
     [-1, 1].forEach(function (s) {
       var gd = new T.Mesh(geo('guard', function () { var gg = new T.SphereGeometry(0.052, 20, 10, 0, TAU, 0, PI / 2); return gg; }), mGuard);
       gd.position.set(s * 0.104, -0.012, -0.004); gd.rotation.z = -s * PI / 2; gd.scale.set(1, 0.55, 1.12); head.add(gd);
@@ -235,12 +242,14 @@ var PLAYER2 = (function () {
 
     // brazos (eje +z desde el hombro, igual que el modelo anterior)
     function arm(sx) {
-      var sh = new T.Group(); sh.position.set(sx * 0.268, 0.455, -0.005);
-      sh.add(new T.Mesh(geo('upper', function () { return limb(0.31, upperP, upperB, 'z', 18, 20); }), mSkin));
-      var del = new T.Mesh(geo('delt', function () { return sculpt(20, 14, function (u, v) { var a = u * TAU, th = v * PI; return [Math.sin(th) * Math.sin(a) * 0.085, Math.cos(th) * 0.085, Math.sin(th) * Math.cos(a) * 0.085, 1]; }); }), mSkin);
-      del.position.set(-sx * 0.004, 0.01, 0.03); del.scale.set(0.95, 0.95, 1.2); sh.add(del);
-      var el = new T.Group(); el.position.set(0, 0, 0.305); sh.add(el);
-      el.add(new T.Mesh(geo('fore', function () { return limb(0.27, foreP, foreB, 'z', 16, 18); }), mSkin));
+      var sh = new T.Group(); sh.position.set(sx * 0.247, 0.455, -0.005);
+      sh.add(new T.Mesh(geo('upper', function () { return limb(0.32, upperP, upperB, 'z', 14, 12); }), mSkin));
+      var del = new T.Mesh(geo('delt', function () { return sculpt(14, 10, function (u, v) { var a = u * TAU, th = v * PI; return [Math.sin(th) * Math.sin(a) * 0.085, Math.cos(th) * 0.085, Math.sin(th) * Math.cos(a) * 0.085, 1]; }); }), mSkin);
+      del.position.set(-sx * 0.004, 0.008, 0.028); del.scale.set(0.84, 0.84, 1.1); sh.add(del);
+      var el = new T.Group(); el.position.set(0, 0, 0.315); sh.add(el);
+      el.add(new T.Mesh(geo('fore', function () { return limb(0.27, foreP, foreB, 'z', 14, 12); }), mSkin));
+      var jb = new T.Mesh(geo('elbowJ', function () { return new T.SphereGeometry(0.047, 12, 10); }), mSkin); el.add(jb);
+      var wj = new T.Mesh(geo('wristJ', function () { return new T.SphereGeometry(0.031, 10, 8); }), mSkin); wj.position.z = 0.262; wj.scale.set(1.15, 0.8, 1); el.add(wj);
       var hand = new T.Mesh(handGeo(sx), mSkin); hand.position.set(0, 0, 0.262); el.add(hand);
       var tip = new T.Object3D(); tip.position.set(0, 0.04, 0.33); el.add(tip);
       body.add(sh); return { sh: sh, el: el, tip: tip };
@@ -248,25 +257,30 @@ var PLAYER2 = (function () {
     var aR = arm(-1), aL = arm(1);
     function leg(sx) {
       var lg = new T.Group(); lg.position.set(sx * 0.098, -0.13, 0);
-      lg.add(new T.Mesh(geo('leg' + sx, function () { return limb(0.92, thighP, legBumps(sx), 'y', 20, 30); }), mSkin));
-      var ft = new T.Mesh(footGeo(), mSkin); ft.position.set(0, -0.935, 0.012); lg.add(ft);
-      body.add(lg); return lg;
+      lg.add(new T.Mesh(geo('thigh' + sx, function () { return limb(0.47, thighP, thighB(sx), 'y', 14, 14); }), mSkin));
+      var kn = new T.Group(); kn.position.set(0, -0.46, 0); lg.add(kn);   // rodilla: permite la patada de batidora (círculos con la parte baja de la pierna)
+      kn.add(new T.Mesh(geo('kneeJ', function () { return new T.SphereGeometry(0.058, 12, 10); }), mSkin));
+      kn.add(new T.Mesh(geo('shin' + sx, function () { return limb(0.47, shinP, shinB(sx), 'y', 14, 14); }), mSkin));
+      var ft = new T.Mesh(footGeo(), mSkin); ft.position.set(0, -0.475, 0.012); kn.add(ft);
+      body.add(lg); lg.knee = kn; return lg;
     }
     var legL = leg(-1), legR = leg(1);
     var rim = new T.Mesh(geo('rim', function () { return new T.TorusGeometry(0.34, 0.035, 5, 16); }), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })); rim.rotation.x = PI / 2; rim.position.y = 0.01; rim.scale.set(1, 0.75, 1); g.add(rim);
-    return { g: g, body: body, head: head, armL: aR.sh, armR: aL.sh, elbL: aR.el, elbR: aL.el, handL: aR.tip, handR: aL.tip, legL: legL, legR: legR, rim: rim };
+    return { g: g, body: body, head: head, armL: aR.sh, armR: aL.sh, elbL: aR.el, elbR: aL.el, handL: aR.tip, handR: aL.tip, legL: legL, legR: legR, kneeL: legL.knee, kneeR: legR.knee, rim: rim };
   }
 
   // balón amarillo/azul de gajos curvos (diseño genérico)
   function ballTexture() {
     return cv(512, 256, function (x, w, h) {
-      var cols = ['#f5d020', '#1f4fb8', '#f5d020', '#1f4fb8', '#f5d020', '#1f4fb8'];
+      var cols = ['#f3cf1e', '#eec81a', '#f3cf1e', '#eec81a', '#f3cf1e', '#eec81a'];   // amarillo de competición con surcos negros
       for (var py = 0; py < h; py++) for (var px = 0; px < w; px += 2) {
         var lon = px / w * TAU, lat = (py / h - 0.5) * PI;
         var k = Math.floor(((lat / PI + 0.5) * 6 + Math.sin(lon * 2) * 0.9 + 6)) % 6;
         x.fillStyle = cols[k]; x.fillRect(px, py, 2, 1);
       }
-      x.strokeStyle = 'rgba(20,20,30,.7)'; x.lineWidth = 2;
+      for (var gi = 0; gi < 5000; gi++) { x.fillStyle = 'rgba(120,90,0,' + Math.random() * 0.12 + ')'; x.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
+      x.strokeStyle = 'rgba(15,15,15,.9)'; x.lineWidth = 3;
+      for (var mr = 0; mr < 4; mr++) { var mx = (mr + 0.25) * w / 4; x.beginPath(); x.moveTo(mx, h * 0.18); x.quadraticCurveTo(mx + w * 0.05, h * 0.5, mx, h * 0.82); x.stroke(); }
       for (var b = 1; b < 6; b++) { x.beginPath(); for (px = 0; px <= w; px += 4) { var lon2 = px / w * TAU; var yy = ((b - Math.sin(lon2 * 2) * 0.9) / 6) * h; if (px === 0) x.moveTo(px, yy); else x.lineTo(px, yy); } x.stroke(); }
     });
   }

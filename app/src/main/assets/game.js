@@ -148,7 +148,7 @@ function drawNum(cv, n, bg, exc) {
 var wakeTex = (function () { var c = document.createElement('canvas'); c.width = c.height = 128; var x = c.getContext('2d'); var gr = x.createRadialGradient(64, 64, 18, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.45, 'rgba(255,255,255,.55)'); gr.addColorStop(0.62, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); for (var i = 0; i < 260; i++) { var a = Math.random() * 6.283, r = 30 + Math.random() * 26; x.fillStyle = 'rgba(255,255,255,' + Math.random() * 0.35 + ')'; x.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2, 2); } return new THREE.CanvasTexture(c); })();
 var wakeGeo = new THREE.PlaneGeometry(1.5, 1.5), wakeMat = new THREE.MeshBasicMaterial({ map: wakeTex, color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
 function buildPlayer(p, team) {
-  var skins = [0xf0c3a0, 0xd9a074, 0xa8744c, 0x7a4b2e], skin = skins[p.id % 4], cap = p.role === 'POR' ? 0xe02020 : team.color;
+  var skins = [0xe0ab84, 0xcf9467, 0xa06a45, 0x6e4128], skin = skins[p.id % 4], cap = p.role === 'POR' ? 0xe02020 : team.color;
   var capAlt = p.role === 'POR' ? 0x8a1010 : (team.idx === 0 ? 0xdc2626 : 0x1d4ed8); if (WP.cdist(cap, capAlt) < 160) capAlt = 0xffffff;
   var r = PLAYER2.makePlayer({ skin: skin, suit: team.idx === 0 ? 0x1b2f7a : 0xf0f0f5, suitAlt: team.idx === 0 ? 0xffffff : 0x1d4ed8, cap: cap, capAlt: capAlt, gk: p.role === 'POR', num: p.num });
   r.body.position.y = WATER_SINK;
@@ -159,7 +159,7 @@ function buildPlayer(p, team) {
   sp.scale.set(0.36, 0.36, 1); sp.position.y = 1.05; sp.renderOrder = 5; g.add(sp);
   var wake = new THREE.Mesh(wakeGeo, wakeMat); wake.rotation.x = -Math.PI / 2; wake.visible = false; scene.add(wake);
   scene.add(g);
-  return { numCv: ncv, numTex: ntex, numBg: hex(team.color), excShown: 0, g: g, body: r.body, head: r.head, armL: r.armL, armR: r.armR, elbL: r.elbL, elbR: r.elbR, handL: r.handL, handR: r.handR, legL: r.legL, legR: r.legR, rim: r.rim, stroke: Math.random() * 6, lastSeg: 0, foamT: 0, ph: Math.random() * 6, wake: wake };
+  return { numCv: ncv, numTex: ntex, numBg: hex(team.color), excShown: 0, g: g, body: r.body, head: r.head, armL: r.armL, armR: r.armR, elbL: r.elbL, elbR: r.elbR, handL: r.handL, handR: r.handR, legL: r.legL, legR: r.legR, kneeL: r.kneeL, kneeR: r.kneeR, rim: r.rim, stroke: Math.random() * 6, lastSeg: 0, foamT: 0, ph: Math.random() * 6, wake: wake };
 }
 function buildAll() {
   for (var id in views) { scene.remove(views[id].g); scene.remove(views[id].wake); } views = {};
@@ -463,6 +463,18 @@ function play(cfg) {
 var introEl = document.createElement('div'); introEl.id = 'intro'; introEl.style.display = 'none'; (document.getElementById('hud') || document.body).appendChild(introEl);
 var INTRO_T = 5.4;
 // brazo de lanzamiento: en el penalti se arma por encima de la cabeza y golpea hacia delante; en los tiros, golpe final
+// piernas: batidora (muslos adelante y abiertos, la parte baja de cada pierna dibuja círculos alternos) y patada de crol al nadar
+function legTo(o, x, z, k) { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; }
+function eggbeater(v, tt, k, sp) {
+  k = k == null ? 1 : k; var eb = tt * 6.2 * (sp || 1) + v.ph, s = Math.sin(eb), c = Math.cos(eb);
+  legTo(v.legL, -1.2 + s * 0.08, -0.6 + c * 0.06, k); legTo(v.legR, -1.2 - s * 0.08, 0.6 + c * 0.06, k);
+  if (v.kneeL) { legTo(v.kneeL, 1.3 + s * 0.4, c * 0.4, k); legTo(v.kneeR, 1.3 - s * 0.4, c * 0.4, k); }
+}
+function flutter(v, tt, dt) {
+  var k = Math.min(1, dt * 10), f = Math.sin(tt * 11 + v.ph);
+  legTo(v.legL, 0.05 + f * 0.22, -0.05, k); legTo(v.legR, 0.05 - f * 0.22, 0.05, k);
+  if (v.kneeL) { legTo(v.kneeL, 0.15 + Math.max(0, f) * 0.5, 0, k); legTo(v.kneeR, 0.15 + Math.max(0, -f) * 0.5, 0, k); }
+}
 function throwPose(m, p, v) {
   var c = m.pen, right = p.hand !== 'Z', arm = right ? v.armL : v.armR, elb = right ? v.elbL : v.elbR, other = right ? v.armR : v.armL, k;
   if (c && c.shooter === p && (c.ph === 'windup' || c.ph === 'setup' && (p.mv || 0) < 0.3)) {
@@ -681,7 +693,7 @@ function frame(now) {
           if (p.wall) {
             v.body.position.y = WATER_SINK; v.g.visible = true; v.wake.visible = true; v.legL.visible = true; v.legR.visible = true; v.g.position.set(p.x, Math.sin(tt * 1.7 + v.ph) * 0.03, p.z); v.g.rotation.y = 0;
             v.body.rotation.x = 0; v.body.rotation.z = 0; v.wake.position.set(p.x, 0.05, p.z); v.wake.scale.set(0.85, 0.85, 0.85);
-            v.armL.rotation.x = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28; v.armR.rotation.x = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28; v.elbL.rotation.x = 0.45; v.elbR.rotation.x = 0.45; v.legL.rotation.x = Math.sin(tt * 6 + v.ph) * 0.7; v.legR.rotation.x = -Math.sin(tt * 6 + v.ph) * 0.7;
+            v.armL.rotation.x = -0.55 + Math.sin(tt * 2.6 + v.ph) * 0.28; v.armR.rotation.x = -0.55 - Math.sin(tt * 2.6 + v.ph) * 0.28; v.elbL.rotation.x = 0.45; v.elbR.rotation.x = 0.45; eggbeater(v, tt, 1);
             return;
           }
           var bi = t.bench.indexOf(p); v.g.visible = bi >= 0; v.wake.visible = false; v.legL.visible = false; v.legR.visible = false;
@@ -739,10 +751,7 @@ function frame(now) {
           v.foamT -= dt; if (sp > 1.4 && v.foamT < 0) { v.foamT = 0.08; fx.foam(p.x - Math.sin(p.head) * 0.5, p.z - Math.cos(p.head) * 0.5); }
         }
         if (plist.length < 28) plist.push({ x: p.x, z: p.z, s: sp });
-        var kl = Math.min(1, dt * 8), lx, lz, rx2, rz2;
-        if (sp > 0.6) { var fk = Math.sin(tt * 11 + v.ph) * 0.32; lx = 0.1 + fk; rx2 = 0.1 - fk; lz = -0.06; rz2 = 0.06; }   // patada de crol
-        else { var eb = tt * 5.2 + v.ph; lx = -0.8 + Math.sin(eb) * 0.28; rx2 = -0.8 - Math.sin(eb) * 0.28; lz = -0.42 + Math.cos(eb) * 0.22; rz2 = 0.42 + Math.cos(eb) * 0.22; }   // batidora: muslos adelante y abiertos, piernas en círculos alternos
-        v.legL.rotation.x += (lx - v.legL.rotation.x) * kl; v.legR.rotation.x += (rx2 - v.legR.rotation.x) * kl; v.legL.rotation.z += (lz - v.legL.rotation.z) * kl; v.legR.rotation.z += (rz2 - v.legR.rotation.z) * kl;
+        if (sp > 0.6) flutter(v, tt, dt); else eggbeater(v, tt, Math.min(1, dt * 8), hold ? 1.35 : 1);
         v.head.rotation.x = -v.body.rotation.x * 0.8;
         v.wake.visible = !p.out; v.wake.position.set(p.x, 0.05, p.z); var ws = 0.85 + sp * 0.3 + Math.sin(tt * 3 + v.ph) * 0.06; v.wake.scale.set(ws, ws, ws);
       });
